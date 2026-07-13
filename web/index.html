@@ -749,7 +749,7 @@
         <div class="field hidden" id="pskField">
           <label for="contentPsk">终端内容 PSK</label>
           <input id="contentPsk" name="content_psk" type="password" autocomplete="off" placeholder="管理员生成的内容密钥" />
-          <p class="hint">此部署已开启终端内容加密，请向管理员索取 PSK。</p>
+          <p class="hint">向管理员获取</p>
         </div>
         <div class="login-actions">
           <button type="submit" class="primary" id="loginBtn">登录</button>
@@ -835,16 +835,13 @@
   <!-- Security modal (admin) -->
   <div class="modal-backdrop hidden" id="securityModal">
     <div class="modal">
-      <h3>终端内容加密</h3>
+      <h3>内容加密</h3>
       <div class="status-pill off" id="secStatusPill"><span id="secStatusDot">●</span> <span id="secStatusText">加载中…</span></div>
-      <p class="lead" id="secStatus">
-        在 TLS 之上再加密终端 WebSocket 内容，减轻「公司 HTTPS 解密代理」偷看风险。
-        <strong>首次部署默认关闭</strong>，登录不需要 PSK。
-      </p>
+      <p class="lead" id="secStatus">可选。开启后需额外密钥才能打开终端。</p>
       <div id="secPskOnce" class="psk-box hidden">
-        <div class="muted">请立即复制（只显示一次）</div>
+        <div class="muted">新密钥（仅显示一次）</div>
         <code id="secPskValue"></code>
-        <button type="button" class="primary" id="secCopyPsk">复制 PSK</button>
+        <button type="button" class="primary" id="secCopyPsk">复制</button>
       </div>
       <div class="modal-actions">
         <button type="button" class="ghost" id="secClose">关闭</button>
@@ -858,7 +855,6 @@
   <div class="modal-backdrop hidden" id="hostModal">
     <form class="modal" id="hostForm">
       <h3>添加主机</h3>
-      <p class="lead">凭据加密保存在中心，列表接口不会回传明文。密码与私钥至少填一种。</p>
       <div class="field">
         <label for="hname">名称</label>
         <input id="hname" required placeholder="生产-1" />
@@ -1507,7 +1503,7 @@
 
       if (state.contentEncryption === 'psk') {
         if (!state.contentPsk) {
-          throw new Error('管理员已开启终端内容加密，请填写 PSK（在登录后的「安全」中生成）');
+          throw new Error('请填写内容 PSK');
         }
         state.contentKey = await deriveContentKey(state.contentPsk);
         if (!state.contentKey) throw new Error('无法派生内容密钥（需要 HTTPS）');
@@ -1564,9 +1560,7 @@
       pill.classList.toggle('off', !on);
     }
     if (text) {
-      text.textContent = on
-        ? '已开启 · 终端需要 PSK'
-        : '已关闭 · 登录无需 PSK';
+      text.textContent = on ? '已开启' : '已关闭';
     }
     $('secDisable').classList.toggle('hidden', !on);
     $('secGenerate').textContent = on ? '轮换 PSK' : '生成并开启';
@@ -1586,7 +1580,7 @@
     if (e.target === $('securityModal')) $('securityModal').classList.add('hidden');
   });
   $('secGenerate').onclick = async () => {
-    if (!confirm('将生成新的内容 PSK，并立即生效。旧 PSK 将失效，所有客户端需使用新密钥。继续？')) return;
+    if (!confirm('生成新密钥并立即生效？旧密钥将失效。')) return;
     try {
       const res = await api('/api/v1/security/content-encryption/generate', { method: 'POST', body: '{}' });
       $('secPskValue').textContent = res.psk || '';
@@ -1597,13 +1591,13 @@
       sessionStorage.setItem('st_content_psk', state.contentPsk);
       state.contentKey = await deriveContentKey(state.contentPsk);
       await refreshSecurityPanel();
-      toast('已生成 PSK，请立即复制保存');
+      toast('已生成，请复制保存');
     } catch (e) {
       toast(e.message, true);
     }
   };
   $('secDisable').onclick = async () => {
-    if (!confirm('关闭终端内容加密？之后终端帧将仅依赖 TLS。')) return;
+    if (!confirm('确定关闭内容加密？')) return;
     try {
       await api('/api/v1/security/content-encryption/disable', { method: 'POST', body: '{}' });
       state.contentEncryption = 'off';
