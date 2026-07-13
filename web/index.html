@@ -6,164 +6,941 @@
   <title>socket-term</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css" />
   <style>
-    :root { color-scheme: dark; font-family: ui-sans-serif, system-ui, sans-serif; }
-    body { margin: 0; background: #0f1115; color: #e8eaed; }
-    header { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 10px 12px; border-bottom: 1px solid #2a2f3a; }
-    input, button, select { background: #1a1f2b; color: #e8eaed; border: 1px solid #333a4a; border-radius: 6px; padding: 6px 8px; }
-    button { cursor: pointer; }
-    main { display: grid; grid-template-columns: 260px 1fr; min-height: calc(100vh - 54px); }
-    aside { border-right: 1px solid #2a2f3a; padding: 12px; }
-    #term { height: calc(100vh - 54px); padding: 8px; }
-    .muted { color: #9aa3b2; font-size: 12px; }
-    .host { padding: 8px; border-radius: 6px; cursor: pointer; }
-    .host:hover, .host.active { background: #1a1f2b; }
-    label { display: block; font-size: 12px; color: #9aa3b2; margin-top: 8px; }
+    :root {
+      color-scheme: dark;
+      --bg: #0b0d12;
+      --panel: #12151c;
+      --panel-2: #181c26;
+      --border: #2a3140;
+      --text: #e8eaed;
+      --muted: #8b93a7;
+      --accent: #5b8cff;
+      --accent-2: #3d6fe0;
+      --danger: #e85d5d;
+      --ok: #3ecf8e;
+      --warn: #e0b341;
+      --radius: 10px;
+      --font: "SF Pro Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      overflow: hidden;
+    }
+    button, input, textarea, select {
+      font: inherit;
+      color: var(--text);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    button {
+      cursor: pointer;
+      background: linear-gradient(180deg, #243049, #1b2435);
+      border-color: #33405a;
+    }
+    button:hover { filter: brightness(1.08); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }
+    button.primary {
+      background: linear-gradient(180deg, var(--accent), var(--accent-2));
+      border-color: transparent;
+      color: #fff;
+      font-weight: 600;
+    }
+    button.ghost { background: transparent; }
+    button.danger {
+      background: transparent;
+      border-color: #5a2d2d;
+      color: #ffb4b4;
+    }
+    input:focus, textarea:focus, button:focus {
+      outline: 2px solid rgba(91, 140, 255, 0.35);
+      outline-offset: 1px;
+    }
+    .muted { color: var(--muted); font-size: 12px; }
+    .hidden { display: none !important; }
+
+    /* —— Login —— */
+    #loginView {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background:
+        radial-gradient(900px 400px at 20% -10%, rgba(91,140,255,.18), transparent 60%),
+        radial-gradient(700px 360px at 90% 10%, rgba(62,207,142,.08), transparent 55%),
+        var(--bg);
+    }
+    .login-card {
+      width: min(420px, 100%);
+      background: rgba(18, 21, 28, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 26px 24px;
+      box-shadow: 0 24px 80px rgba(0,0,0,.45);
+    }
+    .login-card h1 {
+      margin: 0 0 4px;
+      font-size: 22px;
+      letter-spacing: -0.02em;
+    }
+    .login-card .sub { margin: 0 0 22px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .field label { font-size: 12px; color: var(--muted); }
+    .field input { width: 100%; }
+    .login-actions { display: flex; gap: 10px; margin-top: 8px; }
+    .login-actions button { flex: 1; padding: 10px; }
+    #loginError {
+      min-height: 18px;
+      margin: 10px 0 0;
+      color: #ff9b9b;
+      font-size: 13px;
+    }
+
+    /* —— App shell —— */
+    #appView {
+      height: 100vh;
+      display: grid;
+      grid-template-rows: 52px 1fr;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(12, 14, 20, 0.95);
+      backdrop-filter: blur(8px);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      min-width: 120px;
+    }
+    .brand-dot {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 0 3px rgba(62,207,142,.15);
+    }
+    .brand-dot.warn { background: var(--warn); box-shadow: 0 0 0 3px rgba(224,179,65,.15); }
+    .brand-dot.err { background: var(--danger); box-shadow: 0 0 0 3px rgba(232,93,93,.15); }
+    .topbar .spacer { flex: 1; }
+    .pill {
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 10px;
+      max-width: 42vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      min-height: 0;
+    }
+    .sidebar {
+      border-right: 1px solid var(--border);
+      background: var(--panel);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .side-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 12px 8px;
+    }
+    .side-head h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .host-list {
+      flex: 1;
+      overflow: auto;
+      padding: 4px 8px 12px;
+    }
+    .host-item {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 4px 8px;
+      padding: 10px 10px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      margin-bottom: 4px;
+      cursor: pointer;
+    }
+    .host-item:hover { background: var(--panel-2); }
+    .host-item.active {
+      background: rgba(91,140,255,.1);
+      border-color: rgba(91,140,255,.28);
+    }
+    .host-item .name { font-weight: 600; font-size: 14px; }
+    .host-item .meta { grid-column: 1 / -1; font-size: 12px; color: var(--muted); font-family: var(--mono); }
+    .host-item .actions { display: flex; gap: 4px; align-items: start; }
+    .host-item .actions button {
+      padding: 4px 7px;
+      font-size: 11px;
+      border-radius: 6px;
+    }
+    .side-foot {
+      border-top: 1px solid var(--border);
+      padding: 12px;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-rows: 40px 1fr;
+      min-width: 0;
+      min-height: 0;
+      background: var(--bg);
+    }
+    .tabs {
+      display: flex;
+      align-items: stretch;
+      gap: 2px;
+      padding: 6px 8px 0;
+      border-bottom: 1px solid var(--border);
+      background: #0e1118;
+      overflow-x: auto;
+    }
+    .tab {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 10px 0 12px;
+      border: 1px solid transparent;
+      border-bottom: none;
+      border-radius: 8px 8px 0 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      max-width: 220px;
+      white-space: nowrap;
+    }
+    .tab.active {
+      background: var(--bg);
+      color: var(--text);
+      border-color: var(--border);
+      position: relative;
+      top: 1px;
+    }
+    .tab .dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--muted);
+      flex-shrink: 0;
+    }
+    .tab .dot.ok { background: var(--ok); }
+    .tab .dot.warn { background: var(--warn); }
+    .tab .dot.err { background: var(--danger); }
+    .tab .label { overflow: hidden; text-overflow: ellipsis; }
+    .tab .close {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 0 2px;
+      font-size: 14px;
+      line-height: 1;
+    }
+    .tab .close:hover { color: var(--text); }
+    .empty-term {
+      display: grid;
+      place-items: center;
+      height: 100%;
+      color: var(--muted);
+      text-align: center;
+      padding: 24px;
+      gap: 8px;
+    }
+    .empty-term h3 { margin: 0; color: var(--text); font-weight: 600; }
+    .term-pane {
+      height: 100%;
+      min-height: 0;
+      padding: 4px 4px 0;
+      display: none;
+    }
+    .term-pane.active { display: block; }
+    .term-pane .xterm { height: 100%; }
+    .term-pane .xterm-viewport { overflow-y: auto !important; }
+
+    /* —— Modal —— */
+    .modal-backdrop {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,.55);
+      display: grid;
+      place-items: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .modal {
+      width: min(480px, 100%);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 18px 16px;
+      box-shadow: 0 20px 60px rgba(0,0,0,.5);
+    }
+    .modal h3 { margin: 0 0 12px; font-size: 16px; }
+    .modal .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .modal textarea {
+      width: 100%;
+      min-height: 90px;
+      resize: vertical;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    #toast {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .toast {
+      background: #1c2230;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.35);
+      max-width: 320px;
+    }
+    .toast.err { border-color: #5a2d2d; color: #ffc9c9; }
+
+    @media (max-width: 800px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+      .sidebar.open { display: flex; position: absolute; z-index: 20; inset: 52px 0 0 0; }
+    }
   </style>
 </head>
 <body>
-  <header>
-    <strong>socket-term</strong>
-    <input id="base" placeholder="API base e.g. http://127.0.0.1:7800" style="width:280px" />
-    <input id="user" placeholder="username" style="width:100px" />
-    <input id="pass" type="password" placeholder="password" style="width:120px" />
-    <button id="loginBtn">Login</button>
-    <span id="status" class="muted">not logged in</span>
-  </header>
-  <main>
-    <aside>
-      <div class="muted">Hosts</div>
-      <div id="hosts"></div>
-      <hr style="border-color:#2a2f3a" />
-      <div class="muted">Add host</div>
-      <label>name</label><input id="hname" />
-      <label>address</label><input id="haddr" value="127.0.0.1" />
-      <label>port</label><input id="hport" value="22" />
-      <label>ssh user</label><input id="huser" />
-      <label>ssh password</label><input id="hpass" type="password" />
-      <button id="addHost" style="margin-top:10px;width:100%">Add</button>
-    </aside>
-    <div id="term"></div>
-  </main>
+  <!-- Login -->
+  <div id="loginView">
+    <form class="login-card" id="loginForm" autocomplete="on">
+      <h1>socket-term</h1>
+      <p class="sub">经 WebSocket 连接中心，再由中心 SSH 到主机。无需本机直连 22。</p>
+      <div class="field">
+        <label for="base">Center 地址</label>
+        <input id="base" name="base" placeholder="https://ip:63507" autocomplete="url" />
+      </div>
+      <div class="field">
+        <label for="user">用户名</label>
+        <input id="user" name="username" autocomplete="username" />
+      </div>
+      <div class="field">
+        <label for="pass">密码</label>
+        <input id="pass" name="password" type="password" autocomplete="current-password" />
+      </div>
+      <div class="login-actions">
+        <button type="submit" class="primary" id="loginBtn">登录</button>
+      </div>
+      <p id="loginError"></p>
+      <p class="muted" style="margin-top:14px">自签证书需在浏览器先信任一次。地址会记住，密码不会。</p>
+    </form>
+  </div>
+
+  <!-- App -->
+  <div id="appView" class="hidden">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" id="connDot"></span>
+        <span>socket-term</span>
+      </div>
+      <span class="pill" id="userPill">—</span>
+      <span class="pill" id="basePill">—</span>
+      <div class="spacer"></div>
+      <button type="button" class="ghost" id="refreshHostsBtn" title="刷新主机列表">刷新</button>
+      <button type="button" class="ghost" id="logoutBtn">退出</button>
+    </header>
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <div class="side-head">
+          <h2>主机</h2>
+          <button type="button" class="primary" id="openAddHost" style="padding:6px 10px;font-size:12px">+ 添加</button>
+        </div>
+        <div class="host-list" id="hosts"></div>
+        <div class="side-foot muted">
+          点击主机打开终端标签 · 可开多个会话
+        </div>
+      </aside>
+      <section class="workspace">
+        <div class="tabs" id="tabs"></div>
+        <div id="termArea">
+          <div class="empty-term" id="emptyTerm">
+            <h3>还没有终端</h3>
+            <p class="muted">从左侧选择主机，或添加一台可被中心 SSH 访问的机器。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Add host modal -->
+  <div class="modal-backdrop hidden" id="hostModal">
+    <form class="modal" id="hostForm">
+      <h3>添加主机</h3>
+      <div class="field">
+        <label for="hname">名称</label>
+        <input id="hname" required placeholder="生产-1" />
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="haddr">地址</label>
+          <input id="haddr" required placeholder="127.0.0.1 或域名" value="127.0.0.1" />
+        </div>
+        <div class="field">
+          <label for="hport">SSH 端口</label>
+          <input id="hport" type="number" min="1" max="65535" value="22" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="huser">SSH 用户名</label>
+        <input id="huser" required placeholder="root / ubuntu" />
+      </div>
+      <div class="field">
+        <label for="hpass">SSH 密码（可选）</label>
+        <input id="hpass" type="password" autocomplete="new-password" />
+      </div>
+      <div class="field">
+        <label for="hkey">私钥 PEM（可选）</label>
+        <textarea id="hkey" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
+      </div>
+      <div class="field">
+        <label for="hkeypass">私钥口令（可选）</label>
+        <input id="hkeypass" type="password" autocomplete="new-password" />
+      </div>
+      <p class="muted">密码与私钥至少填一种。凭据加密保存在中心，列表接口不会回传明文。</p>
+      <div class="modal-actions">
+        <button type="button" class="ghost" id="cancelHost">取消</button>
+        <button type="submit" class="primary">保存</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="toast"></div>
+
   <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-web-links@0.11.0/lib/addon-web-links.min.js"></script>
   <script>
-    const $ = (id) => document.getElementById(id);
-    const state = { token: localStorage.getItem('st_token') || '', base: localStorage.getItem('st_base') || 'http://127.0.0.1:7800' };
-    $('base').value = state.base;
-    $('user').value = localStorage.getItem('st_user') || '';
+(function () {
+  const $ = (id) => document.getElementById(id);
 
-    const term = new Terminal({ cursorBlink: true, theme: { background: '#0f1115' } });
-    const fit = new FitAddon.FitAddon();
-    term.loadAddon(fit);
-    term.open($('term'));
-    fit.fit();
-    window.addEventListener('resize', () => fit.fit());
+  function defaultBase() {
+    // When served under /ui/, use current origin as Center base.
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      return location.origin;
+    }
+    return 'https://127.0.0.1:63507';
+  }
 
-    let ws = null;
-    let activeHost = null;
+  const state = {
+    token: localStorage.getItem('st_token') || '',
+    base: localStorage.getItem('st_base') || defaultBase(),
+    user: localStorage.getItem('st_user') || '',
+    me: null,
+    hosts: [],
+    sessions: new Map(), // id -> Session
+    activeSessionId: null,
+    sessionSeq: 0,
+  };
 
-    async function api(path, opts = {}) {
-      const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
-      if (state.token) headers.Authorization = 'Bearer ' + state.token;
-      const res = await fetch(state.base.replace(/\/$/, '') + path, { ...opts, headers });
-      const text = await res.text();
-      let data = null;
-      try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-      if (!res.ok) throw new Error((data && data.error) || res.statusText);
-      return data;
+  // —— UI helpers ——
+  function toast(msg, isErr) {
+    const el = document.createElement('div');
+    el.className = 'toast' + (isErr ? ' err' : '');
+    el.textContent = msg;
+    $('toast').appendChild(el);
+    setTimeout(() => el.remove(), 3200);
+  }
+
+  function setLoggedIn(on) {
+    $('loginView').classList.toggle('hidden', on);
+    $('appView').classList.toggle('hidden', !on);
+  }
+
+  function setGlobalConn(kind) {
+    const dot = $('connDot');
+    dot.className = 'brand-dot' + (kind === 'ok' ? '' : kind === 'warn' ? ' warn' : kind === 'err' ? ' err' : '');
+  }
+
+  // —— API ——
+  async function api(path, opts = {}) {
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+    if (state.token) headers.Authorization = 'Bearer ' + state.token;
+    const res = await fetch(state.base.replace(/\/$/, '') + path, { ...opts, headers });
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+    if (!res.ok) {
+      const err = new Error((data && data.error) || res.statusText || 'request failed');
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  function wsBase() {
+    return state.base.replace(/\/$/, '').replace(/^http/, 'ws');
+  }
+
+  // —— Hosts ——
+  async function refreshHosts() {
+    const data = await api('/api/v1/hosts');
+    state.hosts = data.hosts || [];
+    renderHosts();
+  }
+
+  function renderHosts() {
+    const box = $('hosts');
+    box.innerHTML = '';
+    if (!state.hosts.length) {
+      const empty = document.createElement('div');
+      empty.className = 'muted';
+      empty.style.padding = '12px';
+      empty.textContent = '暂无主机，点「添加」开始。';
+      box.appendChild(empty);
+      return;
+    }
+    state.hosts.forEach((h) => {
+      const el = document.createElement('div');
+      el.className = 'host-item';
+      const openCount = [...state.sessions.values()].filter((s) => s.host.id === h.id).length;
+      el.innerHTML = `
+        <div class="name">${escapeHtml(h.name)}${openCount ? ` · ${openCount}` : ''}</div>
+        <div class="actions">
+          <button type="button" class="open" title="新终端">开</button>
+          <button type="button" class="danger del" title="删除">删</button>
+        </div>
+        <div class="meta">${escapeHtml(h.ssh_username)}@${escapeHtml(h.address)}:${h.port}
+          ${h.has_password ? ' · 密码' : ''}${h.has_private_key ? ' · 密钥' : ''}
+        </div>`;
+      el.querySelector('.open').onclick = (e) => { e.stopPropagation(); openSession(h); };
+      el.querySelector('.del').onclick = async (e) => {
+        e.stopPropagation();
+        if (!confirm(`删除主机「${h.name}」？`)) return;
+        try {
+          await api('/api/v1/hosts/' + h.id, { method: 'DELETE' });
+          // close related sessions
+          [...state.sessions.values()].filter((s) => s.host.id === h.id).forEach((s) => closeSession(s.id));
+          toast('已删除 ' + h.name);
+          await refreshHosts();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+      el.onclick = () => openSession(h);
+      box.appendChild(el);
+    });
+  }
+
+  function escapeHtml(s) {
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // —— Terminal sessions (multi-tab) ——
+  class Session {
+    constructor(host) {
+      this.id = 's' + (++state.sessionSeq);
+      this.host = host;
+      this.status = 'connecting'; // connecting | connected | reconnecting | disconnected | error
+      this.ws = null;
+      this.term = null;
+      this.fit = null;
+      this.pane = null;
+      this.tabEl = null;
+      this.disposed = false;
+      this.reconnectTimer = null;
+      this.reconnectAttempts = 0;
+      this._onDataDisp = null;
+      this._onResizeDisp = null;
     }
 
-    async function refreshHosts() {
-      const data = await api('/api/v1/hosts');
-      const box = $('hosts');
-      box.innerHTML = '';
-      (data.hosts || []).forEach(h => {
-        const el = document.createElement('div');
-        el.className = 'host' + (activeHost === h.id ? ' active' : '');
-        el.textContent = `${h.name} (${h.address}:${h.port})`;
-        el.onclick = () => openTerm(h);
-        box.appendChild(el);
+    mount() {
+      const pane = document.createElement('div');
+      pane.className = 'term-pane';
+      pane.dataset.sid = this.id;
+      $('termArea').appendChild(pane);
+      this.pane = pane;
+
+      const term = new Terminal({
+        cursorBlink: true,
+        fontSize: 14,
+        fontFamily: 'SF Mono, JetBrains Mono, Menlo, Consolas, monospace',
+        theme: {
+          background: '#0b0d12',
+          foreground: '#e8eaed',
+          cursor: '#5b8cff',
+          selectionBackground: 'rgba(91,140,255,0.35)',
+          black: '#1a1f2b',
+          red: '#e85d5d',
+          green: '#3ecf8e',
+          yellow: '#e0b341',
+          blue: '#5b8cff',
+          magenta: '#c792ea',
+          cyan: '#7fdbca',
+          white: '#e8eaed',
+          brightBlack: '#6b7280',
+        },
+        allowProposedApi: true,
+        scrollback: 5000,
+      });
+      const fit = new FitAddon.FitAddon();
+      term.loadAddon(fit);
+      if (window.WebLinksAddon) {
+        try { term.loadAddon(new WebLinksAddon.WebLinksAddon()); } catch (_) {}
+      }
+      term.open(pane);
+      this.term = term;
+      this.fit = fit;
+
+      this._onDataDisp = term.onData((data) => {
+        if (this.ws && this.ws.readyState === 1) {
+          this.ws.send(JSON.stringify({ type: 'input', data }));
+        }
+      });
+      this._onResizeDisp = term.onResize(({ rows, cols }) => {
+        if (this.ws && this.ws.readyState === 1) {
+          this.ws.send(JSON.stringify({ type: 'resize', rows, cols }));
+        }
+      });
+
+      // tab
+      const tab = document.createElement('div');
+      tab.className = 'tab';
+      tab.dataset.sid = this.id;
+      tab.innerHTML = `<span class="dot warn"></span><span class="label"></span><button type="button" class="close" title="关闭">×</button>`;
+      tab.querySelector('.label').textContent = hostLabel(this.host);
+      tab.onclick = (e) => {
+        if (e.target.classList.contains('close')) return;
+        activateSession(this.id);
+      };
+      tab.querySelector('.close').onclick = (e) => {
+        e.stopPropagation();
+        closeSession(this.id);
+      };
+      $('tabs').appendChild(tab);
+      this.tabEl = tab;
+
+      requestAnimationFrame(() => {
+        try { fit.fit(); } catch (_) {}
+        this.connect();
       });
     }
 
-    $('loginBtn').onclick = async () => {
-      try {
-        state.base = $('base').value.trim();
-        localStorage.setItem('st_base', state.base);
-        localStorage.setItem('st_user', $('user').value.trim());
-        const data = await api('/api/v1/auth/login', {
-          method: 'POST',
-          body: JSON.stringify({ username: $('user').value.trim(), password: $('pass').value })
-        });
-        state.token = data.token;
-        localStorage.setItem('st_token', state.token);
-        $('status').textContent = 'logged in as ' + data.user.username;
-        await refreshHosts();
-      } catch (e) {
-        $('status').textContent = 'login failed: ' + e.message;
+    setStatus(st) {
+      this.status = st;
+      const dot = this.tabEl && this.tabEl.querySelector('.dot');
+      if (dot) {
+        dot.className = 'dot ' + (
+          st === 'connected' ? 'ok' :
+          st === 'connecting' || st === 'reconnecting' ? 'warn' : 'err'
+        );
       }
-    };
-
-    $('addHost').onclick = async () => {
-      try {
-        await api('/api/v1/hosts', {
-          method: 'POST',
-          body: JSON.stringify({
-            name: $('hname').value.trim(),
-            address: $('haddr').value.trim(),
-            port: parseInt($('hport').value, 10) || 22,
-            ssh_username: $('huser').value.trim(),
-            password: $('hpass').value
-          })
-        });
-        $('hpass').value = '';
-        await refreshHosts();
-      } catch (e) {
-        alert(e.message);
+      if (state.activeSessionId === this.id) {
+        updateTopStatus();
       }
-    };
+    }
 
-    function openTerm(h) {
-      activeHost = h.id;
-      refreshHosts().catch(() => {});
-      if (ws) { try { ws.close(); } catch {} }
-      term.reset();
-      const base = state.base.replace(/^http/, 'ws').replace(/\/$/, '');
-      const url = `${base}/api/v1/terminal?token=${encodeURIComponent(state.token)}&host_id=${h.id}`;
-      ws = new WebSocket(url);
+    connect() {
+      if (this.disposed) return;
+      this.setStatus(this.reconnectAttempts ? 'reconnecting' : 'connecting');
+      if (this.ws) {
+        try { this.ws.onclose = null; this.ws.close(); } catch (_) {}
+        this.ws = null;
+      }
+      const url = `${wsBase()}/api/v1/terminal?token=${encodeURIComponent(state.token)}&host_id=${this.host.id}`;
+      let ws;
+      try {
+        ws = new WebSocket(url);
+      } catch (e) {
+        this.term.writeln('\r\n\x1b[31mWebSocket 创建失败: ' + e.message + '\x1b[0m');
+        this.setStatus('error');
+        this.scheduleReconnect();
+        return;
+      }
+      this.ws = ws;
+
       ws.onopen = () => {
-        $('status').textContent = 'terminal connected: ' + h.name;
-        const dims = { type: 'resize', rows: term.rows, cols: term.cols };
-        ws.send(JSON.stringify(dims));
+        this.reconnectAttempts = 0;
+        this.setStatus('connected');
+        try { this.fit.fit(); } catch (_) {}
+        ws.send(JSON.stringify({ type: 'resize', rows: this.term.rows, cols: this.term.cols }));
       };
       ws.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data);
-          if (msg.type === 'output') term.write(msg.data);
-          if (msg.type === 'error') term.writeln('\r\n\x1b[31m' + msg.message + '\x1b[0m');
-          if (msg.type === 'exit') term.writeln('\r\n[session ended]');
+          if (msg.type === 'output') this.term.write(msg.data);
+          else if (msg.type === 'error') {
+            this.term.writeln('\r\n\x1b[31m' + msg.message + '\x1b[0m');
+            this.setStatus('error');
+          } else if (msg.type === 'exit') {
+            this.term.writeln('\r\n\x1b[33m[会话结束]\x1b[0m');
+            this.setStatus('disconnected');
+          }
         } catch {
-          term.write(ev.data);
+          this.term.write(ev.data);
         }
       };
-      ws.onclose = () => { $('status').textContent = 'terminal disconnected'; };
-      term.onData(data => {
-        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'input', data }));
-      });
-      term.onResize(({ rows, cols }) => {
-        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'resize', rows, cols }));
+      ws.onerror = () => {
+        // onclose will follow
+      };
+      ws.onclose = () => {
+        if (this.disposed) return;
+        if (this.status !== 'disconnected' && this.status !== 'error') {
+          this.setStatus('disconnected');
+        }
+        this.scheduleReconnect();
+      };
+    }
+
+    scheduleReconnect() {
+      if (this.disposed) return;
+      if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+      if (this.reconnectAttempts >= 8) {
+        this.term.writeln('\r\n\x1b[33m[自动重连已停止，点击标签旁主机可新开会话]\x1b[0m');
+        return;
+      }
+      const delay = Math.min(1000 * Math.pow(1.6, this.reconnectAttempts), 12000);
+      this.reconnectAttempts += 1;
+      this.setStatus('reconnecting');
+      this.reconnectTimer = setTimeout(() => {
+        this.term.writeln(`\r\n\x1b[33m[正在重连 #${this.reconnectAttempts}…]\x1b[0m`);
+        this.connect();
+      }, delay);
+    }
+
+    focus() {
+      if (!this.pane) return;
+      this.pane.classList.add('active');
+      if (this.tabEl) this.tabEl.classList.add('active');
+      requestAnimationFrame(() => {
+        try { this.fit && this.fit.fit(); } catch (_) {}
+        try { this.term && this.term.focus(); } catch (_) {}
       });
     }
 
-    if (state.token) {
-      api('/api/v1/me').then(d => {
-        $('status').textContent = 'logged in as ' + d.user.username;
-        return refreshHosts();
-      }).catch(() => {
+    blur() {
+      if (this.pane) this.pane.classList.remove('active');
+      if (this.tabEl) this.tabEl.classList.remove('active');
+    }
+
+    dispose() {
+      this.disposed = true;
+      if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+      if (this.ws) {
+        try { this.ws.onclose = null; this.ws.close(); } catch (_) {}
+      }
+      try { this._onDataDisp && this._onDataDisp.dispose(); } catch (_) {}
+      try { this._onResizeDisp && this._onResizeDisp.dispose(); } catch (_) {}
+      try { this.term && this.term.dispose(); } catch (_) {}
+      if (this.pane) this.pane.remove();
+      if (this.tabEl) this.tabEl.remove();
+    }
+  }
+
+  function hostLabel(h) {
+    return h.name || (h.address + ':' + h.port);
+  }
+
+  function openSession(host) {
+    const s = new Session(host);
+    state.sessions.set(s.id, s);
+    s.mount();
+    activateSession(s.id);
+    renderHosts();
+    $('emptyTerm').classList.add('hidden');
+  }
+
+  function activateSession(id) {
+    state.activeSessionId = id;
+    state.sessions.forEach((s) => {
+      if (s.id === id) s.focus();
+      else s.blur();
+    });
+    updateTopStatus();
+  }
+
+  function closeSession(id) {
+    const s = state.sessions.get(id);
+    if (!s) return;
+    s.dispose();
+    state.sessions.delete(id);
+    if (state.activeSessionId === id) {
+      const next = [...state.sessions.keys()].pop();
+      state.activeSessionId = next || null;
+      if (next) activateSession(next);
+      else {
+        $('emptyTerm').classList.remove('hidden');
+        updateTopStatus();
+      }
+    }
+    renderHosts();
+  }
+
+  function updateTopStatus() {
+    const s = state.activeSessionId && state.sessions.get(state.activeSessionId);
+    if (!s) {
+      setGlobalConn(state.token ? 'ok' : 'err');
+      return;
+    }
+    if (s.status === 'connected') setGlobalConn('ok');
+    else if (s.status === 'connecting' || s.status === 'reconnecting') setGlobalConn('warn');
+    else setGlobalConn('err');
+  }
+
+  // —— Login ——
+  $('base').value = state.base;
+  $('user').value = state.user;
+
+  $('loginForm').onsubmit = async (e) => {
+    e.preventDefault();
+    $('loginError').textContent = '';
+    $('loginBtn').disabled = true;
+    try {
+      state.base = $('base').value.trim().replace(/\/$/, '');
+      state.user = $('user').value.trim();
+      localStorage.setItem('st_base', state.base);
+      localStorage.setItem('st_user', state.user);
+      const data = await api('/api/v1/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ username: state.user, password: $('pass').value }),
+      });
+      state.token = data.token;
+      state.me = data.user;
+      localStorage.setItem('st_token', state.token);
+      $('pass').value = '';
+      enterApp();
+    } catch (err) {
+      $('loginError').textContent = '登录失败：' + err.message;
+    } finally {
+      $('loginBtn').disabled = false;
+    }
+  };
+
+  function enterApp() {
+    setLoggedIn(true);
+    $('userPill').textContent = (state.me && state.me.username) || state.user || 'user';
+    $('basePill').textContent = state.base;
+    setGlobalConn('ok');
+    refreshHosts().catch((e) => toast(e.message, true));
+  }
+
+  $('logoutBtn').onclick = () => {
+    [...state.sessions.keys()].forEach(closeSession);
+    state.token = '';
+    state.me = null;
+    localStorage.removeItem('st_token');
+    setLoggedIn(false);
+    setGlobalConn('err');
+  };
+
+  $('refreshHostsBtn').onclick = () => {
+    refreshHosts().then(() => toast('已刷新')).catch((e) => toast(e.message, true));
+  };
+
+  // —— Host modal ——
+  function openHostModal() {
+    $('hostModal').classList.remove('hidden');
+    $('hname').focus();
+  }
+  function closeHostModal() {
+    $('hostModal').classList.add('hidden');
+    $('hostForm').reset();
+    $('haddr').value = '127.0.0.1';
+    $('hport').value = '22';
+  }
+  $('openAddHost').onclick = openHostModal;
+  $('cancelHost').onclick = closeHostModal;
+  $('hostModal').addEventListener('click', (e) => {
+    if (e.target === $('hostModal')) closeHostModal();
+  });
+  $('hostForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const password = $('hpass').value;
+    const private_key = $('hkey').value.trim();
+    if (!password && !private_key) {
+      toast('请填写密码或私钥', true);
+      return;
+    }
+    try {
+      await api('/api/v1/hosts', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: $('hname').value.trim(),
+          address: $('haddr').value.trim(),
+          port: parseInt($('hport').value, 10) || 22,
+          ssh_username: $('huser').value.trim(),
+          password,
+          private_key,
+          key_passphrase: $('hkeypass').value,
+        }),
+      });
+      closeHostModal();
+      toast('主机已添加');
+      await refreshHosts();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  };
+
+  // —— Resize all active fits ——
+  window.addEventListener('resize', () => {
+    state.sessions.forEach((s) => {
+      if (s.id === state.activeSessionId) {
+        try { s.fit && s.fit.fit(); } catch (_) {}
+      }
+    });
+  });
+
+  // paste is native in xterm; ensure tab doesn't steal focus oddly
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('hostModal').classList.contains('hidden')) {
+      closeHostModal();
+    }
+  });
+
+  // —— Boot ——
+  if (state.token) {
+    api('/api/v1/me')
+      .then((d) => {
+        state.me = d.user;
+        enterApp();
+      })
+      .catch(() => {
         state.token = '';
         localStorage.removeItem('st_token');
+        setLoggedIn(false);
       });
-    }
+  } else {
+    setLoggedIn(false);
+  }
+})();
   </script>
 </body>
 </html>
