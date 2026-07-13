@@ -111,7 +111,7 @@ CONTEXT.md  Domain vocabulary
 
 - [x] Center auth, hosts, terminal gateway
 - [x] Browser UI
-- [ ] Native macOS / desktop client
+- [ ] Native macOS / desktop client — **implementation brief:** [`docs/macos-client-implementation.md`](./docs/macos-client-implementation.md)
 - [ ] Host key verification UX (currently skips host key check for MVP)
 - [ ] Optional real session resume if upstream supports it
 
