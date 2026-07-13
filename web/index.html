@@ -429,8 +429,26 @@
 
     @media (max-width: 800px) {
       .layout { grid-template-columns: 1fr; }
-      .sidebar { display: none; }
-      .sidebar.open { display: flex; position: absolute; z-index: 20; inset: 52px 0 0 0; }
+      .layout.sidebar-collapsed { grid-template-columns: 1fr; }
+      .sidebar {
+        display: none;
+        position: absolute;
+        z-index: 20;
+        inset: 52px 0 0 0;
+        width: min(320px, 88vw);
+        opacity: 1;
+        pointer-events: auto;
+        box-shadow: 12px 0 40px rgba(0,0,0,.4);
+      }
+      .layout:not(.sidebar-collapsed) .sidebar,
+      .sidebar.mobile-open {
+        display: flex;
+      }
+      .layout.sidebar-collapsed .sidebar {
+        display: none;
+        opacity: 0;
+        pointer-events: none;
+      }
     }
   </style>
 </head>
@@ -465,14 +483,18 @@
       </div>
       <span class="pill" id="userPill">—</span>
       <div class="spacer"></div>
+      <button type="button" class="ghost" id="toggleSidebarBtn" title="展开/收起主机列表">主机列表</button>
       <button type="button" class="ghost" id="refreshHostsBtn" title="刷新主机列表">刷新</button>
       <button type="button" class="ghost" id="logoutBtn">退出</button>
     </header>
-    <div class="layout">
+    <div class="layout" id="layout">
       <aside class="sidebar" id="sidebar">
         <div class="side-head">
           <h2>主机</h2>
-          <button type="button" class="primary" id="openAddHost" style="padding:6px 10px;font-size:12px">+ 添加</button>
+          <div class="side-head-actions">
+            <button type="button" class="primary" id="openAddHost" style="padding:6px 10px;font-size:12px">+ 添加</button>
+            <button type="button" class="icon-btn" id="collapseSidebarBtn" title="收起主机列表" aria-label="收起">‹</button>
+          </div>
         </div>
         <div class="host-list" id="hosts"></div>
         <div class="side-foot muted">
@@ -568,7 +590,37 @@
     sessions: new Map(), // id -> Session
     activeSessionId: null,
     sessionSeq: 0,
+    sidebarCollapsed: localStorage.getItem('st_sidebar_collapsed') === '1',
   };
+
+  function applySidebarCollapsed() {
+    const layout = $('layout');
+    if (!layout) return;
+    layout.classList.toggle('sidebar-collapsed', state.sidebarCollapsed);
+    const btn = $('toggleSidebarBtn');
+    if (btn) {
+      btn.textContent = state.sidebarCollapsed ? '主机列表' : '收起列表';
+      btn.title = state.sidebarCollapsed ? '展开主机列表' : '收起主机列表';
+    }
+    // reflow terminals after width change
+    requestAnimationFrame(() => {
+      state.sessions.forEach((s) => {
+        if (s.id === state.activeSessionId) {
+          try { s.fit && s.fit.fit(); } catch (_) {}
+        }
+      });
+    });
+  }
+
+  function setSidebarCollapsed(collapsed) {
+    state.sidebarCollapsed = !!collapsed;
+    localStorage.setItem('st_sidebar_collapsed', state.sidebarCollapsed ? '1' : '0');
+    applySidebarCollapsed();
+  }
+
+  function toggleSidebar() {
+    setSidebarCollapsed(!state.sidebarCollapsed);
+  }
 
   // —— UI helpers ——
   function toast(msg, isErr) {
@@ -702,19 +754,19 @@
       termHost.className = 'term-host';
       pane.appendChild(termHost);
 
-      // GitHub Dark–inspired palette. letterSpacing must stay 0 for CJK (中文)
-      // — extra letter-spacing makes full-width glyphs look sparse and broken.
+      // Cell width is measured from the *first* available font. Non-mono CJK faces
+      // (PingFang / YaHei) make every column too wide. Keep real monospace first;
+      // letterSpacing must stay 0 so 中文 is not artificially stretched.
       const term = new TerminalCtor({
         cursorBlink: true,
         cursorStyle: 'bar',
         cursorWidth: 2,
-        fontSize: 15,
-        lineHeight: 1.2,
+        fontSize: 14,
+        lineHeight: 1.1,
         letterSpacing: 0,
-        // Prefer CJK-capable mono first so 中文 width matches half-width columns better
-        fontFamily: '"Sarasa Mono SC", "Sarasa Gothic SC", "Noto Sans Mono CJK SC", "Source Han Mono SC", "WenQuanYi Micro Hei Mono", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei Mono", "Microsoft YaHei", Menlo, Monaco, "SF Mono", Consolas, monospace',
+        fontFamily: 'Menlo, Monaco, "SF Mono", "Cascadia Mono", "Consolas", "Sarasa Mono SC", "Noto Sans Mono CJK SC", monospace',
         fontWeight: '400',
-        fontWeightBold: '600',
+        fontWeightBold: '700',
         theme: {
           background: '#0d1117',
           foreground: '#e6edf3',
@@ -1010,6 +1062,7 @@
     setLoggedIn(true);
     $('userPill').textContent = (state.me && state.me.username) || state.user || 'user';
     setGlobalConn('ok');
+    applySidebarCollapsed();
     refreshHosts().catch((e) => toast(e.message, true));
   }
 
@@ -1021,6 +1074,9 @@
     setLoggedIn(false);
     setGlobalConn('err');
   };
+
+  $('toggleSidebarBtn').onclick = () => toggleSidebar();
+  $('collapseSidebarBtn').onclick = () => setSidebarCollapsed(true);
 
   $('refreshHostsBtn').onclick = () => {
     refreshHosts().then(() => toast('已刷新')).catch((e) => toast(e.message, true));
