@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>socket-term</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css" />
+  <style>
+    :root { color-scheme: dark; font-family: ui-sans-serif, system-ui, sans-serif; }
+    body { margin: 0; background: #0f1115; color: #e8eaed; }
+    header { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 10px 12px; border-bottom: 1px solid #2a2f3a; }
+    input, button, select { background: #1a1f2b; color: #e8eaed; border: 1px solid #333a4a; border-radius: 6px; padding: 6px 8px; }
+    button { cursor: pointer; }
+    main { display: grid; grid-template-columns: 260px 1fr; min-height: calc(100vh - 54px); }
+    aside { border-right: 1px solid #2a2f3a; padding: 12px; }
+    #term { height: calc(100vh - 54px); padding: 8px; }
+    .muted { color: #9aa3b2; font-size: 12px; }
+    .host { padding: 8px; border-radius: 6px; cursor: pointer; }
+    .host:hover, .host.active { background: #1a1f2b; }
+    label { display: block; font-size: 12px; color: #9aa3b2; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>socket-term</strong>
+    <input id="base" placeholder="API base e.g. http://127.0.0.1:7800" style="width:280px" />
+    <input id="user" placeholder="username" style="width:100px" />
+    <input id="pass" type="password" placeholder="password" style="width:120px" />
+    <button id="loginBtn">Login</button>
+    <span id="status" class="muted">not logged in</span>
+  </header>
+  <main>
+    <aside>
+      <div class="muted">Hosts</div>
+      <div id="hosts"></div>
+      <hr style="border-color:#2a2f3a" />
+      <div class="muted">Add host</div>
+      <label>name</label><input id="hname" />
+      <label>address</label><input id="haddr" value="127.0.0.1" />
+      <label>port</label><input id="hport" value="22" />
+      <label>ssh user</label><input id="huser" />
+      <label>ssh password</label><input id="hpass" type="password" />
+      <button id="addHost" style="margin-top:10px;width:100%">Add</button>
+    </aside>
+    <div id="term"></div>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const state = { token: localStorage.getItem('st_token') || '', base: localStorage.getItem('st_base') || 'http://127.0.0.1:7800' };
+    $('base').value = state.base;
+    $('user').value = localStorage.getItem('st_user') || '';
+
+    const term = new Terminal({ cursorBlink: true, theme: { background: '#0f1115' } });
+    const fit = new FitAddon.FitAddon();
+    term.loadAddon(fit);
+    term.open($('term'));
+    fit.fit();
+    window.addEventListener('resize', () => fit.fit());
+
+    let ws = null;
+    let activeHost = null;
+
+    async function api(path, opts = {}) {
+      const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+      if (state.token) headers.Authorization = 'Bearer ' + state.token;
+      const res = await fetch(state.base.replace(/\/$/, '') + path, { ...opts, headers });
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+      if (!res.ok) throw new Error((data && data.error) || res.statusText);
+      return data;
+    }
+
+    async function refreshHosts() {
+      const data = await api('/api/v1/hosts');
+      const box = $('hosts');
+      box.innerHTML = '';
+      (data.hosts || []).forEach(h => {
+        const el = document.createElement('div');
+        el.className = 'host' + (activeHost === h.id ? ' active' : '');
+        el.textContent = `${h.name} (${h.address}:${h.port})`;
+        el.onclick = () => openTerm(h);
+        box.appendChild(el);
+      });
+    }
+
+    $('loginBtn').onclick = async () => {
+      try {
+        state.base = $('base').value.trim();
+        localStorage.setItem('st_base', state.base);
+        localStorage.setItem('st_user', $('user').value.trim());
+        const data = await api('/api/v1/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ username: $('user').value.trim(), password: $('pass').value })
+        });
+        state.token = data.token;
+        localStorage.setItem('st_token', state.token);
+        $('status').textContent = 'logged in as ' + data.user.username;
+        await refreshHosts();
+      } catch (e) {
+        $('status').textContent = 'login failed: ' + e.message;
+      }
+    };
+
+    $('addHost').onclick = async () => {
+      try {
+        await api('/api/v1/hosts', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: $('hname').value.trim(),
+            address: $('haddr').value.trim(),
+            port: parseInt($('hport').value, 10) || 22,
+            ssh_username: $('huser').value.trim(),
+            password: $('hpass').value
+          })
+        });
+        $('hpass').value = '';
+        await refreshHosts();
+      } catch (e) {
+        alert(e.message);
+      }
+    };
+
+    function openTerm(h) {
+      activeHost = h.id;
+      refreshHosts().catch(() => {});
+      if (ws) { try { ws.close(); } catch {} }
+      term.reset();
+      const base = state.base.replace(/^http/, 'ws').replace(/\/$/, '');
+      const url = `${base}/api/v1/terminal?token=${encodeURIComponent(state.token)}&host_id=${h.id}`;
+      ws = new WebSocket(url);
+      ws.onopen = () => {
+        $('status').textContent = 'terminal connected: ' + h.name;
+        const dims = { type: 'resize', rows: term.rows, cols: term.cols };
+        ws.send(JSON.stringify(dims));
+      };
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === 'output') term.write(msg.data);
+          if (msg.type === 'error') term.writeln('\r\n\x1b[31m' + msg.message + '\x1b[0m');
+          if (msg.type === 'exit') term.writeln('\r\n[session ended]');
+        } catch {
+          term.write(ev.data);
+        }
+      };
+      ws.onclose = () => { $('status').textContent = 'terminal disconnected'; };
+      term.onData(data => {
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'input', data }));
+      });
+      term.onResize(({ rows, cols }) => {
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'resize', rows, cols }));
+      });
+    }
+
+    if (state.token) {
+      api('/api/v1/me').then(d => {
+        $('status').textContent = 'logged in as ' + d.user.username;
+        return refreshHosts();
+      }).catch(() => {
+        state.token = '';
+        localStorage.removeItem('st_token');
+      });
+    }
+  </script>
+</body>
+</html>

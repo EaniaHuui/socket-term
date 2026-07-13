@@ -1,0 +1,8 @@
+center/bin/
+center/data/
+center/.env
+*.db
+.DS_Store
+node_modules/
+client/dist/
+client/src-tauri/target/

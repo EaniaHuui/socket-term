@@ -1,0 +1,19 @@
+[Unit]
+Description=socket-term Center
+After=network.target
+
+[Service]
+Type=simple
+User=zhuhui
+WorkingDirectory=/home/zhuhui/project/socket-term/center
+EnvironmentFile=/home/zhuhui/project/socket-term/center/.env
+ExecStart=/home/zhuhui/project/socket-term/center/bin/socket-term
+Restart=on-failure
+RestartSec=3
+
+# Hardening (adjust as needed)
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
