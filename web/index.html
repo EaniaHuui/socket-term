@@ -662,15 +662,17 @@
       termHost.className = 'term-host';
       pane.appendChild(termHost);
 
-      // GitHub Dark–inspired palette: high contrast, easy on long sessions
+      // GitHub Dark–inspired palette. letterSpacing must stay 0 for CJK (中文)
+      // — extra letter-spacing makes full-width glyphs look sparse and broken.
       const term = new TerminalCtor({
         cursorBlink: true,
         cursorStyle: 'bar',
         cursorWidth: 2,
         fontSize: 15,
-        lineHeight: 1.28,
-        letterSpacing: 0.4,
-        fontFamily: 'ui-monospace, "SF Mono", Menlo, Monaco, "Cascadia Code", "JetBrains Mono", Consolas, "Liberation Mono", monospace',
+        lineHeight: 1.2,
+        letterSpacing: 0,
+        // Prefer CJK-capable mono first so 中文 width matches half-width columns better
+        fontFamily: '"Sarasa Mono SC", "Sarasa Gothic SC", "Noto Sans Mono CJK SC", "Source Han Mono SC", "WenQuanYi Micro Hei Mono", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei Mono", "Microsoft YaHei", Menlo, Monaco, "SF Mono", Consolas, monospace',
         fontWeight: '400',
         fontWeightBold: '600',
         theme: {
