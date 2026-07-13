@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>socket-term</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css" />
+  <link rel="stylesheet" href="vendor/xterm/xterm.css" />
   <style>
     :root {
       color-scheme: dark;
@@ -253,6 +253,12 @@
       line-height: 1;
     }
     .tab .close:hover { color: var(--text); }
+    #termArea {
+      position: relative;
+      min-height: 0;
+      height: 100%;
+      overflow: hidden;
+    }
     .empty-term {
       display: grid;
       place-items: center;
@@ -264,14 +270,27 @@
     }
     .empty-term h3 { margin: 0; color: var(--text); font-weight: 600; }
     .term-pane {
-      height: 100%;
-      min-height: 0;
-      padding: 4px 4px 0;
+      position: absolute;
+      inset: 0;
+      padding: 4px;
       display: none;
+      min-height: 0;
     }
     .term-pane.active { display: block; }
-    .term-pane .xterm { height: 100%; }
-    .term-pane .xterm-viewport { overflow-y: auto !important; }
+    .term-pane .xterm, .term-pane .xterm-viewport { height: 100%; }
+    .term-status {
+      position: absolute;
+      left: 10px;
+      bottom: 8px;
+      z-index: 5;
+      font-size: 11px;
+      color: var(--muted);
+      background: rgba(12,14,20,.85);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px 10px;
+      pointer-events: none;
+    }
 
     /* —— Modal —— */
     .modal-backdrop {
@@ -364,7 +383,6 @@
         <span>socket-term</span>
       </div>
       <span class="pill" id="userPill">—</span>
-      <span class="pill" id="basePill">—</span>
       <div class="spacer"></div>
       <button type="button" class="ghost" id="refreshHostsBtn" title="刷新主机列表">刷新</button>
       <button type="button" class="ghost" id="logoutBtn">退出</button>
@@ -436,15 +454,24 @@
 
   <div id="toast"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-web-links@0.11.0/lib/addon-web-links.min.js"></script>
+  <script src="vendor/xterm/xterm.js"></script>
+  <script src="vendor/addon-fit/addon-fit.js"></script>
+  <script src="vendor/addon-web-links/addon-web-links.js"></script>
   <script>
 (function () {
   const $ = (id) => document.getElementById(id);
 
-  function defaultBase() {
-    // When served under /ui/, use current origin as Center base.
+  // UMD global names differ slightly across builds
+  const TerminalCtor = window.Terminal || (window.xterm && window.xterm.Terminal);
+  const FitAddonCtor = (window.FitAddon && (window.FitAddon.FitAddon || window.FitAddon)) || null;
+  const WebLinksCtor = (window.WebLinksAddon && (window.WebLinksAddon.WebLinksAddon || window.WebLinksAddon)) || null;
+  if (!TerminalCtor) {
+    document.body.innerHTML = '<div style="padding:24px;color:#ffb4b4;font-family:sans-serif">终端组件加载失败。请硬刷新（Ctrl/Cmd+Shift+R）后重试。</div>';
+    return;
+  }
+
+  function centerBase() {
+    // Always use current page origin when opened via reverse proxy /ui/.
     if (location.protocol === 'http:' || location.protocol === 'https:') {
       return location.origin;
     }
@@ -453,7 +480,7 @@
 
   const state = {
     token: localStorage.getItem('st_token') || '',
-    base: localStorage.getItem('st_base') || defaultBase(),
+    base: centerBase(),
     user: localStorage.getItem('st_user') || '',
     me: null,
     hosts: [],
@@ -584,7 +611,17 @@
       $('termArea').appendChild(pane);
       this.pane = pane;
 
-      const term = new Terminal({
+      const statusEl = document.createElement('div');
+      statusEl.className = 'term-status';
+      statusEl.textContent = '连接中…';
+      pane.appendChild(statusEl);
+      this.statusEl = statusEl;
+
+      const termHost = document.createElement('div');
+      termHost.style.cssText = 'position:absolute;inset:0;padding:4px;';
+      pane.appendChild(termHost);
+
+      const term = new TerminalCtor({
         cursorBlink: true,
         fontSize: 14,
         fontFamily: 'SF Mono, JetBrains Mono, Menlo, Consolas, monospace',
@@ -606,12 +643,15 @@
         allowProposedApi: true,
         scrollback: 5000,
       });
-      const fit = new FitAddon.FitAddon();
-      term.loadAddon(fit);
-      if (window.WebLinksAddon) {
-        try { term.loadAddon(new WebLinksAddon.WebLinksAddon()); } catch (_) {}
+      let fit = null;
+      if (FitAddonCtor) {
+        fit = new FitAddonCtor();
+        term.loadAddon(fit);
       }
-      term.open(pane);
+      if (WebLinksCtor) {
+        try { term.loadAddon(new WebLinksCtor()); } catch (_) {}
+      }
+      term.open(termHost);
       this.term = term;
       this.fit = fit;
 
@@ -626,7 +666,6 @@
         }
       });
 
-      // tab
       const tab = document.createElement('div');
       tab.className = 'tab';
       tab.dataset.sid = this.id;
@@ -644,13 +683,24 @@
       this.tabEl = tab;
 
       requestAnimationFrame(() => {
-        try { fit.fit(); } catch (_) {}
+        try { fit && fit.fit(); } catch (_) {}
         this.connect();
       });
     }
 
-    setStatus(st) {
+    setStatus(st, detail) {
       this.status = st;
+      const labels = {
+        connecting: '连接中…',
+        connected: '已连接',
+        reconnecting: '重连中…',
+        disconnected: '已断开',
+        error: '连接失败',
+      };
+      if (this.statusEl) {
+        this.statusEl.textContent = (detail || labels[st] || st) + ' · ' + hostLabel(this.host);
+        this.statusEl.style.display = st === 'connected' ? 'none' : 'block';
+      }
       const dot = this.tabEl && this.tabEl.querySelector('.dot');
       if (dot) {
         dot.className = 'dot ' + (
@@ -665,9 +715,14 @@
 
     connect() {
       if (this.disposed) return;
+      if (!state.token) {
+        this.term.writeln('\r\n\x1b[31m未登录或会话已过期，请重新登录\x1b[0m');
+        this.setStatus('error', '未登录');
+        return;
+      }
       this.setStatus(this.reconnectAttempts ? 'reconnecting' : 'connecting');
       if (this.ws) {
-        try { this.ws.onclose = null; this.ws.close(); } catch (_) {}
+        try { this.ws.onclose = null; this.ws.onerror = null; this.ws.onmessage = null; this.ws.close(); } catch (_) {}
         this.ws = null;
       }
       const url = `${wsBase()}/api/v1/terminal?token=${encodeURIComponent(state.token)}&host_id=${this.host.id}`;
@@ -676,55 +731,64 @@
         ws = new WebSocket(url);
       } catch (e) {
         this.term.writeln('\r\n\x1b[31mWebSocket 创建失败: ' + e.message + '\x1b[0m');
-        this.setStatus('error');
+        this.setStatus('error', e.message);
         this.scheduleReconnect();
         return;
       }
       this.ws = ws;
+      this._manualClose = false;
 
       ws.onopen = () => {
         this.reconnectAttempts = 0;
         this.setStatus('connected');
-        try { this.fit.fit(); } catch (_) {}
-        ws.send(JSON.stringify({ type: 'resize', rows: this.term.rows, cols: this.term.cols }));
+        try { this.fit && this.fit.fit(); } catch (_) {}
+        const rows = this.term.rows || 24;
+        const cols = this.term.cols || 80;
+        ws.send(JSON.stringify({ type: 'resize', rows, cols }));
       };
       ws.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data);
-          if (msg.type === 'output') this.term.write(msg.data);
-          else if (msg.type === 'error') {
-            this.term.writeln('\r\n\x1b[31m' + msg.message + '\x1b[0m');
-            this.setStatus('error');
+          // tolerate missing type if data payload present
+          if (msg.type === 'output' || (msg.data != null && !msg.type && !msg.message)) {
+            this.term.write(msg.data || '');
+          } else if (msg.type === 'error') {
+            this.term.writeln('\r\n\x1b[31m' + (msg.message || 'error') + '\x1b[0m');
+            this.setStatus('error', msg.message || 'error');
+            // auth/ssh errors: still allow limited reconnect
           } else if (msg.type === 'exit') {
             this.term.writeln('\r\n\x1b[33m[会话结束]\x1b[0m');
             this.setStatus('disconnected');
+          } else if (msg.data) {
+            this.term.write(msg.data);
           }
         } catch {
-          this.term.write(ev.data);
+          this.term.write(String(ev.data));
         }
       };
       ws.onerror = () => {
-        // onclose will follow
+        this.setStatus('error', 'WebSocket 错误（检查证书/网络）');
       };
-      ws.onclose = () => {
-        if (this.disposed) return;
+      ws.onclose = (ev) => {
+        if (this.disposed || this._manualClose) return;
         if (this.status !== 'disconnected' && this.status !== 'error') {
-          this.setStatus('disconnected');
+          this.setStatus('disconnected', '连接关闭 code=' + ev.code);
         }
         this.scheduleReconnect();
       };
     }
 
     scheduleReconnect() {
-      if (this.disposed) return;
+      if (this.disposed || this._manualClose) return;
       if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
       if (this.reconnectAttempts >= 8) {
-        this.term.writeln('\r\n\x1b[33m[自动重连已停止，点击标签旁主机可新开会话]\x1b[0m');
+        this.term.writeln('\r\n\x1b[33m[自动重连已停止。关闭标签后重新点主机即可]\x1b[0m');
+        this.setStatus('error', '重连已停止');
         return;
       }
       const delay = Math.min(1000 * Math.pow(1.6, this.reconnectAttempts), 12000);
       this.reconnectAttempts += 1;
-      this.setStatus('reconnecting');
+      this.setStatus('reconnecting', '将在 ' + Math.round(delay / 1000) + 's 后重连');
       this.reconnectTimer = setTimeout(() => {
         this.term.writeln(`\r\n\x1b[33m[正在重连 #${this.reconnectAttempts}…]\x1b[0m`);
         this.connect();
@@ -748,9 +812,10 @@
 
     dispose() {
       this.disposed = true;
+      this._manualClose = true;
       if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
       if (this.ws) {
-        try { this.ws.onclose = null; this.ws.close(); } catch (_) {}
+        try { this.ws.onclose = null; this.ws.onerror = null; this.ws.close(); } catch (_) {}
       }
       try { this._onDataDisp && this._onDataDisp.dispose(); } catch (_) {}
       try { this._onResizeDisp && this._onResizeDisp.dispose(); } catch (_) {}
@@ -811,7 +876,6 @@
   }
 
   // —— Login ——
-  $('base').value = state.base;
   $('user').value = state.user;
 
   $('loginForm').onsubmit = async (e) => {
@@ -819,9 +883,8 @@
     $('loginError').textContent = '';
     $('loginBtn').disabled = true;
     try {
-      state.base = $('base').value.trim().replace(/\/$/, '');
+      state.base = centerBase();
       state.user = $('user').value.trim();
-      localStorage.setItem('st_base', state.base);
       localStorage.setItem('st_user', state.user);
       const data = await api('/api/v1/auth/login', {
         method: 'POST',
@@ -840,9 +903,9 @@
   };
 
   function enterApp() {
+    state.base = centerBase();
     setLoggedIn(true);
     $('userPill').textContent = (state.me && state.me.username) || state.user || 'user';
-    $('basePill').textContent = state.base;
     setGlobalConn('ok');
     refreshHosts().catch((e) => toast(e.message, true));
   }

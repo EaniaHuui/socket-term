@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -84,9 +85,13 @@ func (s *Server) handleTerminalWS(ws *websocket.Conn) {
 		Secret:   sec,
 	})
 	if err != nil {
+		log.Printf("terminal ssh open failed host_id=%d user=%s addr=%s@%s:%d: %v",
+			hostID, u.Username, h.SSHUsername, h.Address, h.Port, err)
 		_ = websocket.JSON.Send(ws, wsOut{Type: "error", Message: "ssh: " + err.Error()})
 		return
 	}
+	log.Printf("terminal session opened host_id=%d by=%s -> %s@%s:%d",
+		hostID, u.Username, h.SSHUsername, h.Address, h.Port)
 	defer sess.Close()
 
 	var writeMu sync.Mutex
