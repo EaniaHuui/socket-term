@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/EaniaHuui/socket-term/center/internal/contentcrypto"
 	"github.com/EaniaHuui/socket-term/center/internal/store"
 	"github.com/EaniaHuui/socket-term/center/internal/vault"
 	"golang.org/x/crypto/bcrypt"
@@ -20,18 +21,20 @@ import (
 type Server struct {
 	Store      *store.Store
 	Vault      *vault.Vault
+	Content    *contentcrypto.Box // nil = terminal frames are plaintext JSON
 	SessionTTL time.Duration
 	Now        func() time.Time
 	mux        *http.ServeMux
 }
 
-func New(st *store.Store, v *vault.Vault, sessionTTL time.Duration) *Server {
+func New(st *store.Store, v *vault.Vault, content *contentcrypto.Box, sessionTTL time.Duration) *Server {
 	if sessionTTL <= 0 {
 		sessionTTL = 7 * 24 * time.Hour
 	}
 	s := &Server{
 		Store:      st,
 		Vault:      v,
+		Content:    content,
 		SessionTTL: sessionTTL,
 		Now:        time.Now,
 		mux:        http.NewServeMux(),
@@ -55,6 +58,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("PUT /api/v1/hosts/{id}", s.handleUpdateHost)
 	s.mux.HandleFunc("DELETE /api/v1/hosts/{id}", s.handleDeleteHost)
 	s.mux.Handle("/api/v1/terminal", s.terminalWSHandler())
+	s.routesSecurity()
 	// Optional static smoke UI (ticket 05/06 desktop client is the real product surface).
 	s.mux.Handle("GET /ui/", http.StripPrefix("/ui/", http.FileServer(http.Dir(webDir()))))
 }
@@ -88,7 +92,10 @@ func (s *Server) BootstrapAdmin(ctx context.Context, username, password string) 
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":             "ok",
+		"content_encryption": s.ContentEncryption(),
+	})
 }
 
 type loginRequest struct {
@@ -143,9 +150,10 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	writeJSON(w, http.StatusOK, loginResponse{
-		Token: token,
-		User:  toDTO(u),
+	writeJSON(w, http.StatusOK, map[string]any{
+		"token":              token,
+		"user":               toDTO(u),
+		"content_encryption": s.ContentEncryption(),
 	})
 }
 

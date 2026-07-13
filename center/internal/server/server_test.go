@@ -30,7 +30,7 @@ func newTestServer(t *testing.T) *server.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := server.New(st, v, 0)
+	srv := server.New(st, v, nil, 0)
 	if err := srv.BootstrapAdmin(context.Background(), "admin", "secret-pass"); err != nil {
 		t.Fatalf("bootstrap: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestBootstrapCreatesSingleAdmin(t *testing.T) {
 	}
 	defer st.Close()
 	v, _ := vault.New("k")
-	srv := server.New(st, v, 0)
+	srv := server.New(st, v, nil, 0)
 
 	if err := srv.BootstrapAdmin(context.Background(), "admin", "secret-pass"); err != nil {
 		t.Fatal(err)
@@ -240,7 +240,7 @@ func TestDBDoesNotStorePlainPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, _ := vault.New("test-master-key-for-unit-tests")
-	srv := server.New(st, v, 0)
+	srv := server.New(st, v, nil, 0)
 	_ = srv.BootstrapAdmin(context.Background(), "admin", "secret-pass")
 	token := loginToken(t, srv, "admin", "secret-pass")
 	body := `{"name":"h","address":"1.2.3.4","ssh_username":"root","password":"PLAINTEXT_SSH_PASSWORD_XYZ"}`

@@ -8,12 +8,13 @@ import (
 
 // Config holds process configuration from the environment.
 type Config struct {
-	Listen       string
-	DBPath       string
-	AdminUser    string
-	AdminPass    string
-	MasterKey    string
-	SessionTTL   int // hours; 0 means default
+	Listen     string
+	DBPath     string
+	AdminUser  string
+	AdminPass  string
+	MasterKey  string
+	ContentPSK string // optional app-layer terminal encryption (out-of-band PSK)
+	SessionTTL int    // hours; 0 means default
 }
 
 func Load() (Config, error) {
@@ -23,6 +24,7 @@ func Load() (Config, error) {
 		AdminUser:  strings.TrimSpace(os.Getenv("SOCKET_TERM_ADMIN_USER")),
 		AdminPass:  os.Getenv("SOCKET_TERM_ADMIN_PASSWORD"),
 		MasterKey:  strings.TrimSpace(os.Getenv("SOCKET_TERM_MASTER_KEY")),
+		ContentPSK: os.Getenv("SOCKET_TERM_CONTENT_PSK"),
 		SessionTTL: 24 * 7,
 	}
 	if cfg.AdminUser == "" || cfg.AdminPass == "" {

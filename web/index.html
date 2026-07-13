@@ -683,11 +683,16 @@
         <label for="pass">密码</label>
         <input id="pass" name="password" type="password" autocomplete="current-password" />
       </div>
+      <div class="field hidden" id="pskField">
+        <label for="contentPsk">终端内容 PSK</label>
+        <input id="contentPsk" name="content_psk" type="password" autocomplete="off" placeholder="管理员生成的内容密钥" />
+        <p class="muted" style="margin:6px 0 0">此部署已开启终端内容加密，请向管理员索取 PSK。</p>
+      </div>
       <div class="login-actions">
         <button type="submit" class="primary" id="loginBtn">登录</button>
       </div>
       <p id="loginError"></p>
-      <p class="muted" style="margin-top:14px">自签证书需在浏览器先信任一次。用户名会记住，密码不会。</p>
+      <p class="muted" style="margin-top:14px">首次部署只需账号密码。内容加密由管理员在登录后的「安全」里生成，不是找开发者要密钥。</p>
     </form>
   </div>
 
@@ -715,6 +720,9 @@
       <div class="topbar-right">
         <button type="button" class="tb-btn" id="refreshHostsBtn" title="刷新主机列表" aria-label="刷新">
           <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M1.705 8.005a.75.75 0 0 1 .834.656 5.5 5.5 0 0 0 9.592 2.97l-1.204-1.204a.25.25 0 0 1 .177-.427h3.646a.25.25 0 0 1 .25.25v3.646a.25.25 0 0 1-.427.177l-1.38-1.38A7.002 7.002 0 0 1 1.05 8.84a.75.75 0 0 1 .656-.834ZM8 2.5a5.487 5.487 0 0 0-4.131 1.869l1.204 1.204A.25.25 0 0 1 4.896 6H1.25A.25.25 0 0 1 1 5.75V2.104a.25.25 0 0 1 .427-.177l1.38 1.38A7.002 7.002 0 0 1 14.95 7.16a.75.75 0 0 1-1.49.178A5.5 5.5 0 0 0 8 2.5Z"/></svg>
+        </button>
+        <button type="button" class="tb-btn hidden" id="securityBtn" title="安全设置" aria-label="安全">
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0a.75.75 0 0 1 .54.22l5 5a.75.75 0 0 1 0 1.06l-5 5a.75.75 0 0 1-1.08 0l-5-5a.75.75 0 0 1 0-1.06l5-5A.75.75 0 0 1 8 0Zm0 1.81L3.81 6 8 10.19 12.19 6 8 1.81ZM4.72 11.78a.75.75 0 0 1 0-1.06l.72-.72.53.53a2.25 2.25 0 0 0 3.18 0l.72-.72.72.72a.75.75 0 1 1-1.06 1.06l-.19-.19a.75.75 0 0 0-1.06 0l-.72.72a.75.75 0 0 1-1.06 0l-.72-.72a.75.75 0 0 0-1.06 0l-.19.19a.75.75 0 0 1-1.06 0l.35-.35-.72.72a.75.75 0 0 1-1.06 0Z"/></svg>
         </button>
         <div class="top-divider" aria-hidden="true"></div>
         <div class="user-chip" title="当前用户">
@@ -754,6 +762,28 @@
           </div>
         </div>
       </section>
+    </div>
+  </div>
+
+  <!-- Security modal (admin) -->
+  <div class="modal-backdrop hidden" id="securityModal">
+    <div class="modal" style="max-width:520px">
+      <h3>终端内容加密</h3>
+      <p class="muted" id="secStatus">加载中…</p>
+      <p class="muted" style="margin-top:10px;line-height:1.55">
+        在 TLS 之上再加密终端 WebSocket 内容，减轻「公司 HTTPS 解密代理」偷看风险。
+        <strong>首次部署默认关闭</strong>，登录不需要 PSK。开启后请把密钥线下发给需要开终端的同事。
+      </p>
+      <div id="secPskOnce" class="hidden" style="margin-top:12px;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--panel-2)">
+        <div class="muted" style="margin-bottom:6px">请立即复制（只显示一次）</div>
+        <code id="secPskValue" style="display:block;word-break:break-all;font-size:13px;user-select:all"></code>
+        <button type="button" class="primary" id="secCopyPsk" style="margin-top:10px">复制 PSK</button>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="ghost" id="secClose">关闭</button>
+        <button type="button" class="danger hidden" id="secDisable">关闭加密</button>
+        <button type="button" class="primary" id="secGenerate">生成 / 轮换 PSK</button>
+      </div>
     </div>
   </div>
 
@@ -835,7 +865,75 @@
     activeSessionId: null,
     sessionSeq: 0,
     sidebarCollapsed: localStorage.getItem('st_sidebar_collapsed') === '1',
+    // App-layer terminal encryption (PSK). Not the same as TLS.
+    contentEncryption: 'off', // 'off' | 'psk'
+    contentPsk: sessionStorage.getItem('st_content_psk') || '',
+    contentKey: null, // CryptoKey when psk mode ready
   };
+
+  // —— Content encryption (matches center/internal/contentcrypto) ——
+  // key = SHA-256("socket-term-content-v1" || 0x00 || psk)
+  const CONTENT_LABEL = 'socket-term-content-v1';
+
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function bytesToB64(bytes) {
+    let s = '';
+    const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    for (let i = 0; i < arr.length; i++) s += String.fromCharCode(arr[i]);
+    return btoa(s);
+  }
+
+  async function deriveContentKey(psk) {
+    if (!psk || !window.crypto || !window.crypto.subtle) return null;
+    const enc = new TextEncoder();
+    const material = enc.encode(CONTENT_LABEL + '\0' + psk);
+    const digest = await crypto.subtle.digest('SHA-256', material);
+    return crypto.subtle.importKey('raw', digest, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  }
+
+  async function sealContentJSON(obj) {
+    const plain = new TextEncoder().encode(JSON.stringify(obj));
+    if (!state.contentKey) return plain; // caller sends as text
+    const nonce = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, state.contentKey, plain);
+    return JSON.stringify({
+      e: 1,
+      n: bytesToB64(nonce),
+      c: bytesToB64(new Uint8Array(ct)),
+    });
+  }
+
+  async function openContentJSON(rawText) {
+    let parsed;
+    try { parsed = JSON.parse(rawText); } catch { return null; }
+    if (parsed && parsed.e === 1 && parsed.n && parsed.c) {
+      if (!state.contentKey) throw new Error('服务器发送了加密帧，但未配置 PSK');
+      const nonce = b64ToBytes(parsed.n);
+      const ct = b64ToBytes(parsed.c);
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce }, state.contentKey, ct);
+      return JSON.parse(new TextDecoder().decode(plain));
+    }
+    if (state.contentEncryption === 'psk') {
+      throw new Error('服务器要求内容加密，但收到明文帧');
+    }
+    return parsed;
+  }
+
+  async function wsSendJSON(ws, obj) {
+    if (!ws || ws.readyState !== 1) return;
+    if (state.contentEncryption === 'psk') {
+      if (!state.contentKey) throw new Error('缺少内容 PSK');
+      const wire = await sealContentJSON(obj);
+      ws.send(wire);
+    } else {
+      ws.send(JSON.stringify(obj));
+    }
+  }
 
   function applySidebarCollapsed() {
     const layout = $('layout');
@@ -1094,14 +1192,12 @@
       this.fit = fit;
 
       this._onDataDisp = term.onData((data) => {
-        if (this.ws && this.ws.readyState === 1) {
-          this.ws.send(JSON.stringify({ type: 'input', data }));
-        }
+        wsSendJSON(this.ws, { type: 'input', data }).catch((e) => {
+          this.term.writeln('\r\n\x1b[31m发送失败: ' + e.message + '\x1b[0m');
+        });
       });
       this._onResizeDisp = term.onResize(({ rows, cols }) => {
-        if (this.ws && this.ws.readyState === 1) {
-          this.ws.send(JSON.stringify({ type: 'resize', rows, cols }));
-        }
+        wsSendJSON(this.ws, { type: 'resize', rows, cols }).catch(() => {});
       });
 
       const tab = document.createElement('div');
@@ -1158,6 +1254,11 @@
         return;
       }
       this.setStatus('connecting');
+      if (state.contentEncryption === 'psk' && !state.contentKey) {
+        this.term.writeln('\r\n\x1b[31m服务器要求终端内容加密，请在登录页填写正确的内容 PSK\x1b[0m');
+        this.setStatus('error', '需要内容 PSK');
+        return;
+      }
       if (this.ws) {
         try { this.ws.onclose = null; this.ws.onerror = null; this.ws.onmessage = null; this.ws.close(); } catch (_) {}
         this.ws = null;
@@ -1180,11 +1281,14 @@
         try { this.fit && this.fit.fit(); } catch (_) {}
         const rows = this.term.rows || 24;
         const cols = this.term.cols || 80;
-        ws.send(JSON.stringify({ type: 'resize', rows, cols }));
+        wsSendJSON(ws, { type: 'resize', rows, cols }).catch((e) => {
+          this.term.writeln('\r\n\x1b[31m' + e.message + '\x1b[0m');
+          this.setStatus('error', e.message);
+        });
       };
       ws.onmessage = (ev) => {
-        try {
-          const msg = JSON.parse(ev.data);
+        openContentJSON(String(ev.data)).then((msg) => {
+          if (!msg) return;
           if (msg.type === 'output' || (msg.data != null && !msg.type && !msg.message)) {
             this.term.write(msg.data || '');
           } else if (msg.type === 'error') {
@@ -1196,9 +1300,10 @@
           } else if (msg.data) {
             this.term.write(msg.data);
           }
-        } catch {
-          this.term.write(String(ev.data));
-        }
+        }).catch((e) => {
+          this.term.writeln('\r\n\x1b[31m解密失败: ' + e.message + '\x1b[0m');
+          this.setStatus('error', e.message);
+        });
       };
       ws.onerror = () => {
         this.setStatus('error', 'WebSocket 错误（检查证书/网络）');
@@ -1297,6 +1402,20 @@
 
   // —— Login ——
   $('user').value = state.user;
+  if ($('contentPsk')) $('contentPsk').value = state.contentPsk || '';
+
+  async function refreshLoginPSKVisibility() {
+    try {
+      state.base = centerBase();
+      const health = await api('/api/v1/health');
+      state.contentEncryption = health.content_encryption || 'off';
+      const need = state.contentEncryption === 'psk';
+      if ($('pskField')) $('pskField').classList.toggle('hidden', !need);
+    } catch (_) {
+      if ($('pskField')) $('pskField').classList.add('hidden');
+    }
+  }
+  refreshLoginPSKVisibility();
 
   $('loginForm').onsubmit = async (e) => {
     e.preventDefault();
@@ -1306,17 +1425,36 @@
       state.base = centerBase();
       state.user = $('user').value.trim();
       localStorage.setItem('st_user', state.user);
+      state.contentPsk = ($('contentPsk') && $('contentPsk').value) || '';
+      if (state.contentPsk) sessionStorage.setItem('st_content_psk', state.contentPsk);
+      else sessionStorage.removeItem('st_content_psk');
+
       const data = await api('/api/v1/auth/login', {
         method: 'POST',
         body: JSON.stringify({ username: state.user, password: $('pass').value }),
       });
       state.token = data.token;
       state.me = data.user;
+      state.contentEncryption = data.content_encryption || 'off';
       localStorage.setItem('st_token', state.token);
+
+      if (state.contentEncryption === 'psk') {
+        if (!state.contentPsk) {
+          throw new Error('管理员已开启终端内容加密，请填写 PSK（在登录后的「安全」中生成）');
+        }
+        state.contentKey = await deriveContentKey(state.contentPsk);
+        if (!state.contentKey) throw new Error('无法派生内容密钥（需要 HTTPS）');
+      } else {
+        state.contentEncryption = 'off';
+        state.contentKey = null;
+      }
+
       $('pass').value = '';
       enterApp();
     } catch (err) {
       $('loginError').textContent = '登录失败：' + err.message;
+      state.token = '';
+      state.contentKey = null;
     } finally {
       $('loginBtn').disabled = false;
     }
@@ -1328,6 +1466,10 @@
     setUserChip((state.me && state.me.username) || state.user || 'user');
     setGlobalConn('ok');
     applySidebarCollapsed();
+    // security button only for admin
+    if ($('securityBtn')) {
+      $('securityBtn').classList.toggle('hidden', !(state.me && state.me.is_admin));
+    }
     refreshHosts().catch((e) => toast(e.message, true));
   }
 
@@ -1335,9 +1477,79 @@
     [...state.sessions.keys()].forEach(closeSession);
     state.token = '';
     state.me = null;
+    state.contentKey = null;
+    state.contentEncryption = 'off';
     localStorage.removeItem('st_token');
     setLoggedIn(false);
     setGlobalConn('err');
+    refreshLoginPSKVisibility();
+  };
+
+  // —— Security (admin content encryption) ——
+  async function refreshSecurityPanel() {
+    const st = await api('/api/v1/security/content-encryption');
+    const on = !!st.enabled;
+    state.contentEncryption = st.content_encryption || (on ? 'psk' : 'off');
+    $('secStatus').textContent = on
+      ? '状态：已开启。新终端会话需要 PSK；请把密钥发给需要开终端的人。'
+      : '状态：已关闭。首次与默认部署不需要 PSK，可直接开终端。';
+    $('secDisable').classList.toggle('hidden', !on);
+    $('secGenerate').textContent = on ? '轮换 PSK' : '生成并开启';
+  }
+
+  $('securityBtn').onclick = async () => {
+    $('secPskOnce').classList.add('hidden');
+    $('securityModal').classList.remove('hidden');
+    try {
+      await refreshSecurityPanel();
+    } catch (e) {
+      $('secStatus').textContent = e.message;
+    }
+  };
+  $('secClose').onclick = () => $('securityModal').classList.add('hidden');
+  $('securityModal').addEventListener('click', (e) => {
+    if (e.target === $('securityModal')) $('securityModal').classList.add('hidden');
+  });
+  $('secGenerate').onclick = async () => {
+    if (!confirm('将生成新的内容 PSK，并立即生效。旧 PSK 将失效，所有客户端需使用新密钥。继续？')) return;
+    try {
+      const res = await api('/api/v1/security/content-encryption/generate', { method: 'POST', body: '{}' });
+      $('secPskValue').textContent = res.psk || '';
+      $('secPskOnce').classList.remove('hidden');
+      state.contentEncryption = 'psk';
+      // admin who generated can keep using it in this tab
+      state.contentPsk = res.psk || '';
+      sessionStorage.setItem('st_content_psk', state.contentPsk);
+      state.contentKey = await deriveContentKey(state.contentPsk);
+      await refreshSecurityPanel();
+      toast('已生成 PSK，请立即复制保存');
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+  $('secDisable').onclick = async () => {
+    if (!confirm('关闭终端内容加密？之后终端帧将仅依赖 TLS。')) return;
+    try {
+      await api('/api/v1/security/content-encryption/disable', { method: 'POST', body: '{}' });
+      state.contentEncryption = 'off';
+      state.contentKey = null;
+      state.contentPsk = '';
+      sessionStorage.removeItem('st_content_psk');
+      $('secPskOnce').classList.add('hidden');
+      await refreshSecurityPanel();
+      toast('已关闭内容加密');
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+  $('secCopyPsk').onclick = async () => {
+    const v = $('secPskValue').textContent;
+    try {
+      await navigator.clipboard.writeText(v);
+      toast('已复制到剪贴板');
+    } catch {
+      toast('复制失败，请手动选中复制', true);
+    }
   };
 
   $('toggleSidebarBtn').onclick = () => toggleSidebar();
@@ -1409,12 +1621,23 @@
   });
 
   // —— Boot ——
+  async function restoreSession() {
+    const health = await api('/api/v1/health');
+    state.contentEncryption = health.content_encryption || 'off';
+    if (state.contentEncryption === 'psk') {
+      if (!state.contentPsk) throw new Error('需要内容 PSK，请重新登录并填写');
+      state.contentKey = await deriveContentKey(state.contentPsk);
+      if (!state.contentKey) throw new Error('无法派生内容密钥');
+    } else {
+      state.contentKey = null;
+    }
+    const d = await api('/api/v1/me');
+    state.me = d.user;
+    enterApp();
+  }
+
   if (state.token) {
-    api('/api/v1/me')
-      .then((d) => {
-        state.me = d.user;
-        enterApp();
-      })
+    restoreSession()
       .catch(() => {
         state.token = '';
         localStorage.removeItem('st_token');

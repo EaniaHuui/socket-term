@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/EaniaHuui/socket-term/center/internal/config"
+	"github.com/EaniaHuui/socket-term/center/internal/contentcrypto"
 	"github.com/EaniaHuui/socket-term/center/internal/server"
 	"github.com/EaniaHuui/socket-term/center/internal/store"
 	"github.com/EaniaHuui/socket-term/center/internal/vault"
@@ -33,10 +34,30 @@ func main() {
 		log.Fatalf("vault: %v (set SOCKET_TERM_MASTER_KEY)", err)
 	}
 
-	srv := server.New(st, vlt, time.Duration(cfg.SessionTTL)*time.Hour)
+	// Content encryption is admin-managed in the UI (stored sealed in SQLite).
+	// Env SOCKET_TERM_CONTENT_PSK is optional legacy seed only when DB has no PSK.
+	srv := server.New(st, vlt, nil, time.Duration(cfg.SessionTTL)*time.Hour)
 	ctx := context.Background()
 	if err := srv.BootstrapAdmin(ctx, cfg.AdminUser, cfg.AdminPass); err != nil {
 		log.Fatalf("bootstrap admin: %v", err)
+	}
+	if err := srv.LoadContentEncryption(ctx); err != nil {
+		log.Fatalf("load content encryption: %v", err)
+	}
+	if cfg.ContentPSK != "" && srv.ContentEncryption() == "off" {
+		// One-time seed from env into DB for advanced deploys; prefer admin UI.
+		box, err := contentcrypto.NewFromPSK(cfg.ContentPSK)
+		if err != nil {
+			log.Fatalf("content crypto: %v", err)
+		}
+		if box != nil && vlt != nil {
+			sealed, err := vlt.Seal([]byte(cfg.ContentPSK))
+			if err == nil {
+				_ = st.SetSetting(ctx, store.SettingContentPSKSealed, sealed)
+				_ = srv.LoadContentEncryption(ctx)
+				log.Printf("seeded content PSK from env into database (prefer managing via admin UI)")
+			}
+		}
 	}
 
 	httpServer := &http.Server{
@@ -49,7 +70,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("listen %s: %v", cfg.Listen, err)
 	}
-	log.Printf("socket-term center listening on http://%s", ln.Addr())
+	log.Printf("socket-term center listening on http://%s (content_encryption=%s)", ln.Addr(), srv.ContentEncryption())
 
 	go func() {
 		if err := httpServer.Serve(ln); err != nil && err != http.ErrServerClosed {

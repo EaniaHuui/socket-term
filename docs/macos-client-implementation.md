@@ -254,8 +254,22 @@ wss://<center-host>:<port>/api/v1/terminal?token=<url-encoded-token>&host_id=<id
 {"type":"exit"}
 ```
 
-**Client rules:**
+### Content encryption (optional, PSK)
 
+`GET /api/v1/health` and login include `"content_encryption":"off"|"psk"`.
+
+When `"psk"`, **every** terminal WS text frame is an envelope (not the plain objects above):
+
+```json
+{"e":1,"n":"<base64 12-byte nonce>","c":"<base64 AES-GCM ciphertext>"}
+```
+
+- Key: `SHA-256("socket-term-content-v1" || 0x00 || PSK)` (UTF-8)
+- AES-256-GCM; decrypt `c` with nonce `n` → UTF-8 JSON of the plain message types above
+- PSK is **out-of-band** (`SOCKET_TERM_CONTENT_PSK` on Center; user enters in client). Never ship real PSKs in git.
+- Full detail: `docs/content-encryption.md`
+
+**Client rules:**
 1. On open, send `resize` with current xterm rows/cols.
 2. On xterm `onData`, send `input`.
 3. On xterm resize, send `resize`.

@@ -95,6 +95,7 @@ See [`deploy/README.md`](./deploy/README.md) and the Nginx/systemd examples unde
 - The Center is high-value: it holds encrypted SSH material and can dial your fleet
 - Prefer localhost bind + reverse proxy TLS
 - Use a long random master key; rotating it orphans existing encrypted secrets
+- **Optional terminal content encryption:** off by default (first login needs only username/password). Admins enable it in the web UI (**安全**) to generate a PSK; see [`docs/content-encryption.md`](./docs/content-encryption.md)
 - See [`SECURITY.md`](./SECURITY.md) for reporting vulnerabilities
 
 ## Project layout
