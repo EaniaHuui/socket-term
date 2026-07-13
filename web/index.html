@@ -272,24 +272,65 @@
     .term-pane {
       position: absolute;
       inset: 0;
-      padding: 4px;
       display: none;
       min-height: 0;
+      background:
+        radial-gradient(1200px 500px at 10% -20%, rgba(91,140,255,.06), transparent 55%),
+        #0d1117;
     }
     .term-pane.active { display: block; }
-    .term-pane .xterm, .term-pane .xterm-viewport { height: 100%; }
+    .term-host {
+      position: absolute;
+      inset: 0;
+      padding: 14px 16px 18px;
+    }
+    .term-pane .xterm {
+      height: 100%;
+      padding: 0;
+    }
+    .term-pane .xterm-viewport {
+      height: 100% !important;
+      overflow-y: auto !important;
+    }
+    /* softer scrollbar for terminal scrollback */
+    .term-pane .xterm-viewport::-webkit-scrollbar {
+      width: 10px;
+    }
+    .term-pane .xterm-viewport::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .term-pane .xterm-viewport::-webkit-scrollbar-thumb {
+      background: rgba(139, 148, 158, 0.35);
+      border-radius: 8px;
+      border: 2px solid transparent;
+      background-clip: padding-box;
+    }
+    .term-pane .xterm-viewport::-webkit-scrollbar-thumb:hover {
+      background: rgba(139, 148, 158, 0.55);
+      background-clip: padding-box;
+      border: 2px solid transparent;
+    }
+    .term-pane .xterm-screen {
+      font-variant-ligatures: none;
+      -webkit-font-smoothing: antialiased;
+    }
+    .term-pane .xterm-selection div {
+      background-color: rgba(56, 139, 253, 0.28) !important;
+    }
     .term-status {
       position: absolute;
-      left: 10px;
-      bottom: 8px;
+      left: 14px;
+      bottom: 12px;
       z-index: 5;
       font-size: 11px;
-      color: var(--muted);
-      background: rgba(12,14,20,.85);
-      border: 1px solid var(--border);
+      color: #8b949e;
+      background: rgba(13, 17, 23, 0.92);
+      border: 1px solid rgba(48, 54, 61, 0.9);
       border-radius: 999px;
-      padding: 3px 10px;
+      padding: 4px 12px;
       pointer-events: none;
+      backdrop-filter: blur(6px);
+      letter-spacing: 0.02em;
     }
 
     /* —— Modal —— */
@@ -618,30 +659,50 @@
       this.statusEl = statusEl;
 
       const termHost = document.createElement('div');
-      termHost.style.cssText = 'position:absolute;inset:0;padding:4px;';
+      termHost.className = 'term-host';
       pane.appendChild(termHost);
 
+      // GitHub Dark–inspired palette: high contrast, easy on long sessions
       const term = new TerminalCtor({
         cursorBlink: true,
-        fontSize: 14,
-        fontFamily: 'SF Mono, JetBrains Mono, Menlo, Consolas, monospace',
+        cursorStyle: 'bar',
+        cursorWidth: 2,
+        fontSize: 15,
+        lineHeight: 1.28,
+        letterSpacing: 0.4,
+        fontFamily: 'ui-monospace, "SF Mono", Menlo, Monaco, "Cascadia Code", "JetBrains Mono", Consolas, "Liberation Mono", monospace',
+        fontWeight: '400',
+        fontWeightBold: '600',
         theme: {
-          background: '#0b0d12',
-          foreground: '#e8eaed',
-          cursor: '#5b8cff',
-          selectionBackground: 'rgba(91,140,255,0.35)',
-          black: '#1a1f2b',
-          red: '#e85d5d',
-          green: '#3ecf8e',
-          yellow: '#e0b341',
-          blue: '#5b8cff',
-          magenta: '#c792ea',
-          cyan: '#7fdbca',
-          white: '#e8eaed',
-          brightBlack: '#6b7280',
+          background: '#0d1117',
+          foreground: '#e6edf3',
+          cursor: '#58a6ff',
+          cursorAccent: '#0d1117',
+          selectionBackground: 'rgba(56, 139, 253, 0.35)',
+          selectionForeground: '#ffffff',
+          selectionInactiveBackground: 'rgba(56, 139, 253, 0.18)',
+          black: '#484f58',
+          red: '#ff7b72',
+          green: '#3fb950',
+          yellow: '#d29922',
+          blue: '#58a6ff',
+          magenta: '#bc8cff',
+          cyan: '#39c5cf',
+          white: '#b1bac4',
+          brightBlack: '#6e7681',
+          brightRed: '#ffa198',
+          brightGreen: '#56d364',
+          brightYellow: '#e3b341',
+          brightBlue: '#79c0ff',
+          brightMagenta: '#d2a8ff',
+          brightCyan: '#56d4dd',
+          brightWhite: '#f0f6fc',
         },
         allowProposedApi: true,
-        scrollback: 5000,
+        drawBoldTextInBrightColors: true,
+        scrollback: 8000,
+        smoothScrollDuration: 80,
+        minimumContrastRatio: 4.5,
       });
       let fit = null;
       if (FitAddonCtor) {
