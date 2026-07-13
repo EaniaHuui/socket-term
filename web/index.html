@@ -341,10 +341,6 @@
       <h1>socket-term</h1>
       <p class="sub">经 WebSocket 连接中心，再由中心 SSH 到主机。无需本机直连 22。</p>
       <div class="field">
-        <label for="base">Center 地址</label>
-        <input id="base" name="base" placeholder="https://ip:63507" autocomplete="url" />
-      </div>
-      <div class="field">
         <label for="user">用户名</label>
         <input id="user" name="username" autocomplete="username" />
       </div>
@@ -356,7 +352,7 @@
         <button type="submit" class="primary" id="loginBtn">登录</button>
       </div>
       <p id="loginError"></p>
-      <p class="muted" style="margin-top:14px">自签证书需在浏览器先信任一次。地址会记住，密码不会。</p>
+      <p class="muted" style="margin-top:14px">自签证书需在浏览器先信任一次。用户名会记住，密码不会。</p>
     </form>
   </div>
 
