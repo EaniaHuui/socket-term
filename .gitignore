@@ -1,8 +1,37 @@
-center/bin/
+# Secrets and local runtime
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Center data & build artifacts
 center/data/
-center/.env
+center/bin/
 *.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Certificates / keys
+*.pem
+*.key
+*.crt
+!**/testdata/**
+
+# OS / editor
 .DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
+
+# Node / desktop client (future)
 node_modules/
 client/dist/
 client/src-tauri/target/
+
+# Scratch / local only (not part of public product surface)
+.scratch/

@@ -1,62 +1,124 @@
 # socket-term
 
-Self-hosted **Center** + client for interactive terminals when the desktop network cannot use SSH port 22.
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-The Center stores Users/Hosts, encrypts SSH credentials, and opens Terminal Sessions over WebSocket while SSHing to Hosts.
+Self-hosted **terminal gateway** for networks that cannot use outbound SSH (port 22).
 
-- Domain language: [`CONTEXT.md`](./CONTEXT.md)
-- Locked product decisions: [`docs/CONSENSUS.md`](./docs/CONSENSUS.md)
-- Spec: [`.scratch/socket-term-mvp/PRD.md`](./.scratch/socket-term-mvp/PRD.md)
-- Tickets: [`tickets.md`](./tickets.md)
-- Live deploy: [`deploy/README.md`](./deploy/README.md)
+You run a small **Center** on a machine that *can* reach your servers over SSH. Operators open a browser (or future desktop client), log in, and get interactive shells over **WebSocket**. SSH credentials never leave the Center in plaintext API responses.
 
-## Status
-
-| Ticket | State |
-|--------|--------|
-| 01 Center login + Admin bootstrap | **done** |
-| 02 Host inventory + encrypted credentials | **done** |
-| 03 Terminal Session WebSocket → SSH | **done** (needs reachable SSH on Host) |
-| 04 Admin create users + deploy samples | **done** |
-| Reverse proxy on 63507 | **live on this host** |
-| 05–06 macOS Desktop Client | pending (interim smoke UI at `/ui/`) |
-
-## Live access (this host)
-
-| | |
-|--|--|
-| Public HTTPS | `https://<host-ip>:63507` |
-| Health | `https://<host-ip>:63507/api/v1/health` |
-| Smoke UI | `https://<host-ip>:63507/ui/` |
-| Center bind | `127.0.0.1:7800` (`socket-term.service`) |
-| TLS | self-signed `/etc/nginx/ssl/socket-term.{crt,key}` |
-
-Admin credentials: `center/.env` (`SOCKET_TERM_ADMIN_USER` / `SOCKET_TERM_ADMIN_PASSWORD`).
-
-Browser will warn on self-signed cert — continue / trust for smoke testing.
-
-## Run Center (dev)
-
-```bash
-cd center
-cp .env.example .env   # set admin password + SOCKET_TERM_MASTER_KEY
-mkdir -p data
-set -a && source .env && set +a
-go test ./...
-go build -o bin/socket-term ./cmd/socket-term
-./bin/socket-term
+```text
+Browser / desktop UI
+        │  HTTPS + WSS
+        ▼
+   Reverse proxy (TLS)
+        │  http://127.0.0.1:7800
+        ▼
+      Center  ──SSH──►  Hosts
 ```
 
-Default listen: `127.0.0.1:7800` (localhost only).
+## Features (MVP)
 
-### HTTP API
+- Admin bootstrap from environment variables; Admin can create users
+- Per-user host inventory (password and/or private key, encrypted at rest)
+- WebSocket terminal sessions (xterm.js UI at `/ui/`)
+- Multi-tab sessions, collapsible host sidebar
+- Sample Nginx reverse proxy + systemd unit
+
+## Quick start
+
+### Requirements
+
+- Go 1.22+ (module targets Go 1.23)
+- Linux recommended for the Center
+- Optional: Nginx (or another reverse proxy) + TLS certificates
+
+### Run the Center
+
+```bash
+git clone https://github.com/EaniaHuui/socket-term.git
+cd socket-term/center
+
+cp .env.example .env
+# REQUIRED: set strong SOCKET_TERM_ADMIN_PASSWORD and SOCKET_TERM_MASTER_KEY
+mkdir -p data
+
+set -a && source .env && set +a
+go test ./...
+go run ./cmd/socket-term
+```
+
+By default the Center listens on `127.0.0.1:7800` only.
+
+- Health: `http://127.0.0.1:7800/api/v1/health`
+- UI: serve `web/` by running from a layout where `../web` or `web` is visible (see note below), then open `http://127.0.0.1:7800/ui/`
+
+> **UI static files:** the process looks for a `web/` directory relative to the working directory (`web`, `../web`, …). Running from `center/` with the repo layout intact serves `../web`.
+
+### Reverse proxy (recommended)
+
+See [`deploy/README.md`](./deploy/README.md) and the Nginx/systemd examples under [`deploy/`](./deploy/).
+
+## Configuration
+
+| Variable | Purpose |
+|----------|---------|
+| `SOCKET_TERM_ADMIN_USER` | Bootstrap admin username (first empty DB only) |
+| `SOCKET_TERM_ADMIN_PASSWORD` | Bootstrap admin password |
+| `SOCKET_TERM_MASTER_KEY` | Encryption key for stored host secrets (**required**) |
+| `SOCKET_TERM_LISTEN` | Bind address (default `127.0.0.1:7800`) |
+| `SOCKET_TERM_DB` | SQLite path |
+
+**Never commit `.env`, database files, or TLS private keys.**
+
+## HTTP API (summary)
 
 | Method | Path | Notes |
 |--------|------|--------|
-| GET | `/api/v1/health` | liveness |
-| POST | `/api/v1/auth/login` | `{"username","password"}` → token |
-| GET | `/api/v1/me` | Bearer token |
-| POST | `/api/v1/users` | Admin only |
-| GET/POST | `/api/v1/hosts` | list / create (secrets not returned) |
-| GET/PUT/DELETE | `/api/v1/hosts/{id}` | owner-scoped |
-| WS | `/api/v1/terminal?token=&host_id=` | JSON frames: input/resize/output |
+| `GET` | `/api/v1/health` | Liveness |
+| `POST` | `/api/v1/auth/login` | `{"username","password"}` → session token |
+| `GET` | `/api/v1/me` | Current user |
+| `POST` | `/api/v1/users` | **Admin only** — create user |
+| `GET`/`POST` | `/api/v1/hosts` | List / create (secrets not returned) |
+| `GET`/`PUT`/`DELETE` | `/api/v1/hosts/{id}` | Owner-scoped |
+| WebSocket | `/api/v1/terminal?token=&host_id=` | JSON frames: `input` / `resize` / `output` |
+
+## Admin vs regular user
+
+| | Admin | User |
+|--|-------|------|
+| Own hosts + terminals | yes | yes |
+| Create users | yes | no |
+| See other users' hosts | no | no |
+
+## Security notes
+
+- The Center is high-value: it holds encrypted SSH material and can dial your fleet
+- Prefer localhost bind + reverse proxy TLS
+- Use a long random master key; rotating it orphans existing encrypted secrets
+- See [`SECURITY.md`](./SECURITY.md) for reporting vulnerabilities
+
+## Project layout
+
+```text
+center/     Go Center service
+web/        Browser UI (xterm.js)
+deploy/     Nginx + systemd samples
+docs/       Product notes and ADRs
+CONTEXT.md  Domain vocabulary
+```
+
+## Roadmap
+
+- [x] Center auth, hosts, terminal gateway
+- [x] Browser UI
+- [ ] Native macOS / desktop client
+- [ ] Host key verification UX (currently skips host key check for MVP)
+- [ ] Optional real session resume if upstream supports it
+
+## Contributing
+
+See [`CONTRIBUTING.md`](./CONTRIBUTING.md).
+
+## License
+
+[MIT](./LICENSE)

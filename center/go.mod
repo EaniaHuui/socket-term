@@ -1,4 +1,4 @@
-module github.com/zhuhui/socket-term/center
+module github.com/EaniaHuui/socket-term/center
 
 go 1.23.0
 

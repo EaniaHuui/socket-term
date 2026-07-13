@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zhuhui/socket-term/center/internal/store"
-	"github.com/zhuhui/socket-term/center/internal/vault"
+	"github.com/EaniaHuui/socket-term/center/internal/store"
+	"github.com/EaniaHuui/socket-term/center/internal/vault"
 	"golang.org/x/crypto/bcrypt"
 )
 

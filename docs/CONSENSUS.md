@@ -1,35 +1,35 @@
-# Product consensus (locked 2026-07-13)
+# Product consensus
 
-Source: grill session in `socket-term`. Status: **locked**.
+Status: **locked** for the MVP described here. Implementation may lag individual UI polish items.
 
 ## Problem
 
-Mac client network cannot SSH to hosts on port 22. Operator currently uses Baota web terminal (WebSocket) and finds it painful (path length, stability, paste/IME, multi-tab, multi-host, basic theme).
+Some client networks cannot open outbound SSH (port 22). Operators often fall back to a panel web terminal (WebSocket) that is awkward for daily use (slow path, weak multi-tab, paste/IME, multi-host).
 
 ## Solution
 
-Self-hosted **Center** on the current Baota Debian machine + **macOS Desktop Client**. Client logs in with User password; Hosts and SSH Credentials live on the Center under that User; Terminal Sessions stream over WebSocket while the Center SSHes to the Host.
+Self-hosted **Center** + browser (and later desktop) client:
+
+- Client authenticates with username/password over HTTPS
+- Hosts and SSH credentials are stored on the Center (encrypted at rest), scoped to each User
+- Terminal sessions stream over WebSocket; the Center opens SSH to each Host
 
 ## Locked decisions
 
 | Topic | Decision |
 |-------|----------|
-| Scope | Client + deployable Center (not Baota private terminal protocol) |
-| Center host | This machine (Debian 12 + Baota) |
-| Client OS (v1) | macOS |
-| Client network | Can reach 63500–63520 (and Baota); cannot use SSH 22 |
-| Suggested public port | 63507 → reverse proxy → localhost Center |
-| TLS | Reverse proxy terminates TLS |
-| Auth | Admin bootstrapped from config/env; Admin creates Users; no open registration |
+| Scope | Client + deployable Center (not reverse-engineering a proprietary panel terminal protocol) |
+| Client network | May only reach HTTPS/WSS on allowed ports; not SSH 22 |
+| Suggested public port | e.g. `63507` reverse proxy → localhost Center |
+| TLS | Terminate at reverse proxy; Center binds localhost |
+| Auth | First Admin from env/config; Admin creates Users; no open registration |
 | Host visibility | Private to owning User |
 | Credentials | SSH password and/or private key (+ passphrase); encrypted at rest |
 | Store | SQLite |
-| MVP UX | Short path, reconnect, paste/IME/shortcuts, multi-tab, multi-host list, basic theme |
-| Out of scope v1 | Real session resume after disconnect, multi-tenant SaaS, open registration, shared Host pools, SFTP/file manager, client SSH |
+| MVP UX | Short path, multi-tab, paste/IME-friendly terminal, multi-host list, basic theme |
+| Disconnect | No automatic session resume / silent reconnect in current UI |
+| Out of scope (v1) | True PTY reattach, multi-tenant SaaS, open registration, shared Host pools, SFTP, client-side SSH |
 
-## Environment facts (Center machine)
+## Domain language
 
-- Debian 12, ~3.8GiB RAM, root disk ~77% full — keep the stack light
-- Baota panel port `39372`, path `/btadmin`
-- Free ports in range include `63505`, `63507`–`63513`, `63520`
-- `sshd` listens on 22 locally; Center can SSH to Hosts when network allows
+See [`../CONTEXT.md`](../CONTEXT.md).

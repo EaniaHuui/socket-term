@@ -10,10 +10,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/zhuhui/socket-term/center/internal/config"
-	"github.com/zhuhui/socket-term/center/internal/server"
-	"github.com/zhuhui/socket-term/center/internal/store"
-	"github.com/zhuhui/socket-term/center/internal/vault"
+	"github.com/EaniaHuui/socket-term/center/internal/config"
+	"github.com/EaniaHuui/socket-term/center/internal/server"
+	"github.com/EaniaHuui/socket-term/center/internal/store"
+	"github.com/EaniaHuui/socket-term/center/internal/vault"
 )
 
 func main() {

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zhuhui/socket-term/center/internal/terminal"
-	"github.com/zhuhui/socket-term/center/internal/vault"
+	"github.com/EaniaHuui/socket-term/center/internal/terminal"
+	"github.com/EaniaHuui/socket-term/center/internal/vault"
 	_ "modernc.org/sqlite"
 )
 

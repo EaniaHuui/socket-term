@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zhuhui/socket-term/center/internal/server"
-	"github.com/zhuhui/socket-term/center/internal/store"
-	"github.com/zhuhui/socket-term/center/internal/vault"
+	"github.com/EaniaHuui/socket-term/center/internal/server"
+	"github.com/EaniaHuui/socket-term/center/internal/store"
+	"github.com/EaniaHuui/socket-term/center/internal/vault"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -144,7 +144,7 @@ func TestHostCRUDAndSecretNotLeaked(t *testing.T) {
 		"name":"local",
 		"address":"127.0.0.1",
 		"port":22,
-		"ssh_username":"zhuhui",
+		"ssh_username":"deploy",
 		"password":"super-secret-ssh-pass"
 	}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/hosts", bytes.NewBufferString(createBody))

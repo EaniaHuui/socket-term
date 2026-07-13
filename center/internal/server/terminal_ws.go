@@ -9,8 +9,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/zhuhui/socket-term/center/internal/store"
-	"github.com/zhuhui/socket-term/center/internal/terminal"
+	"github.com/EaniaHuui/socket-term/center/internal/store"
+	"github.com/EaniaHuui/socket-term/center/internal/terminal"
 	"golang.org/x/net/websocket"
 )
 

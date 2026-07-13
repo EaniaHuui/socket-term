@@ -48,13 +48,13 @@ Work the **frontier**: any ticket whose blockers are all done.
 
 **Status:** done
 
-**What to build:** Admin can create Users via API; repo includes env example, reverse-proxy sample for port 63507 → localhost Center, and short run instructions for this Baota host.
+**What to build:** Admin can create Users via API; repo includes env example, reverse-proxy sample for a public TLS port → localhost Center, and short run instructions.
 
 **Blocked by:** 01 — Center login and Admin bootstrap
 
 - [x] Non-admin cannot create Users
 - [x] Admin can create a User who can log in
-- [x] Sample Nginx/Baota reverse-proxy config and env template exist in-repo
+- [x] Sample Nginx reverse-proxy config and env template exist in-repo
 
 ## 05 — macOS Desktop Client: login and Host list
 

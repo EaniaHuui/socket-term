@@ -37,5 +37,5 @@ Short-lived proof that a Desktop Client is logged in after password authenticati
 _Avoid_: API key, terminal token
 
 **Reverse Proxy**:
-The TLS-terminating front (e.g. Baota Nginx) that exposes the Center on an allowed client port.
+The TLS-terminating front (e.g. Nginx or Caddy) that exposes the Center on an allowed client port.
 _Avoid_: CDN, load balancer

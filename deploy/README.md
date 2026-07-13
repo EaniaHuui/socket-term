@@ -1,40 +1,51 @@
-# Deploy notes (this host)
+# Deployment
 
-## Live layout
+Recommended layout: Center listens on **localhost only**; a reverse proxy terminates TLS and exposes an allowed public port.
 
-| Layer | Binding |
+## Components
+
+| Layer | Example |
 |-------|---------|
-| Center process | `127.0.0.1:7800` (`systemd`: `socket-term.service`) |
-| Nginx reverse proxy | `0.0.0.0:63507` TLS → `http://127.0.0.1:7800` |
-| TLS cert | `/etc/nginx/ssl/socket-term.crt` + `.key` (self-signed) |
-| Nginx site | `/etc/nginx/sites-available/socket-term.conf` |
-| Center env | `/home/zhuhui/project/socket-term/center/.env` (mode 600) |
-| SQLite | `/home/zhuhui/project/socket-term/center/data/socket-term.db` |
+| Center process | `127.0.0.1:7800` via systemd |
+| Reverse proxy | `https://0.0.0.0:63507` → `http://127.0.0.1:7800` |
+| Config | `center/.env` (mode `600`, **never commit**) |
+| Database | SQLite path from `SOCKET_TERM_DB` |
 
-## Operator URLs
+Sample files:
 
-- Health: `https://<public-ip>:63507/api/v1/health` (accept self-signed cert)
-- Smoke UI: `https://<public-ip>:63507/ui/`
-- Login: `POST https://<public-ip>:63507/api/v1/auth/login`
+- [`nginx-63507.conf.example`](./nginx-63507.conf.example) — TLS + WebSocket proxy
+- [`socket-term.service.example`](./socket-term.service.example) — systemd unit template
 
-Admin credentials: read `SOCKET_TERM_ADMIN_*` from `center/.env` (not committed).
-
-## Common commands
+## Quick start (Linux)
 
 ```bash
-# Center
-sudo systemctl status socket-term
-sudo systemctl restart socket-term
-journalctl -u socket-term -f
-
-# After rebuild binary
-cd /home/zhuhui/project/socket-term/center && go build -o bin/socket-term ./cmd/socket-term
-sudo systemctl restart socket-term
-
-# Nginx
-sudo nginx -t && sudo systemctl reload nginx
+cd center
+cp .env.example .env
+# edit: SOCKET_TERM_ADMIN_*, SOCKET_TERM_MASTER_KEY, paths
+mkdir -p data
+go build -o bin/socket-term ./cmd/socket-term
 ```
 
-## Client note
+Copy and edit the systemd unit (replace `/opt/socket-term` or your install path), then:
 
-Browsers and the future macOS client must **trust or skip-verify** the self-signed certificate until you replace it with a real one (or pin the cert).
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now socket-term
+```
+
+Configure Nginx (or Caddy) using the sample, obtain or generate TLS certificates, open only the proxy port on the firewall.
+
+## Operator checks
+
+```bash
+curl -fsS http://127.0.0.1:7800/api/v1/health
+# via proxy (self-signed: -k)
+curl -fsSk https://<your-host>:<proxy-port>/api/v1/health
+```
+
+UI: `https://<your-host>:<proxy-port>/ui/`
+
+## Notes
+
+- Browsers will warn on self-signed certificates until you install a real cert or pin trust.
+- Changing `SOCKET_TERM_MASTER_KEY` makes existing encrypted host credentials unreadable.
