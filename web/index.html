@@ -882,7 +882,31 @@
 
   function setGlobalConn(kind) {
     const dot = $('connDot');
-    dot.className = 'brand-dot' + (kind === 'ok' ? '' : kind === 'warn' ? ' warn' : kind === 'err' ? ' err' : '');
+    if (dot) {
+      dot.className = 'brand-dot' + (kind === 'ok' ? '' : kind === 'warn' ? ' warn' : kind === 'err' ? ' err' : '');
+    }
+    const label = $('connLabel');
+    if (label) {
+      label.textContent =
+        kind === 'ok' ? '运行中' :
+        kind === 'warn' ? '连接中' :
+        kind === 'err' ? '已断开' : '—';
+    }
+  }
+
+  function initialOf(name) {
+    const s = String(name || '?').trim();
+    if (!s) return '?';
+    // Prefer first CJK / letter
+    return s.charAt(0).toUpperCase();
+  }
+
+  function setUserChip(username) {
+    const name = username || 'user';
+    const pill = $('userPill');
+    const av = $('userAvatar');
+    if (pill) pill.textContent = name;
+    if (av) av.textContent = initialOf(name);
   }
 
   // —— API ——
@@ -915,26 +939,44 @@
   function renderHosts() {
     const box = $('hosts');
     box.innerHTML = '';
+    const countEl = $('hostCountLabel');
+    if (countEl) {
+      const n = state.hosts.length;
+      countEl.textContent = n + ' 台';
+    }
     if (!state.hosts.length) {
       const empty = document.createElement('div');
-      empty.className = 'muted';
-      empty.style.padding = '12px';
-      empty.textContent = '暂无主机，点「添加」开始。';
+      empty.className = 'host-empty';
+      empty.innerHTML = '<strong>还没有主机</strong>点击右上角 + 添加一台<br/>中心能 SSH 到的机器';
       box.appendChild(empty);
       return;
     }
+    const activeHostId = state.activeSessionId && state.sessions.get(state.activeSessionId)
+      ? state.sessions.get(state.activeSessionId).host.id
+      : null;
     state.hosts.forEach((h) => {
       const el = document.createElement('div');
-      el.className = 'host-item';
+      el.className = 'host-item' + (activeHostId === h.id ? ' active' : '');
       const openCount = [...state.sessions.values()].filter((s) => s.host.id === h.id).length;
+      const authTags = [
+        h.has_password ? '<span class="tag">密码</span>' : '',
+        h.has_private_key ? '<span class="tag">密钥</span>' : '',
+        openCount ? `<span class="tag sessions">${openCount} 会话</span>` : '',
+      ].join('');
       el.innerHTML = `
-        <div class="name">${escapeHtml(h.name)}${openCount ? ` · ${openCount}` : ''}</div>
-        <div class="actions">
-          <button type="button" class="open" title="新终端">开</button>
-          <button type="button" class="danger del" title="删除">删</button>
+        <div class="host-avatar">${escapeHtml(initialOf(h.name))}</div>
+        <div class="host-body">
+          <div class="name">${escapeHtml(h.name)}</div>
+          <div class="meta">${escapeHtml(h.ssh_username)}@${escapeHtml(h.address)}:${h.port}</div>
+          <div class="badges">${authTags}</div>
         </div>
-        <div class="meta">${escapeHtml(h.ssh_username)}@${escapeHtml(h.address)}:${h.port}
-          ${h.has_password ? ' · 密码' : ''}${h.has_private_key ? ' · 密钥' : ''}
+        <div class="actions">
+          <button type="button" class="open" title="新终端" aria-label="打开终端">
+            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M0 2.75C0 1.784.784 1 1.75 1h12.5c.966 0 1.75.784 1.75 1.75v10.5A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25Zm1.75-.25a.25.25 0 0 0-.25.25v10.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25V2.75a.25.25 0 0 0-.25-.25ZM7.25 8a.75.75 0 0 1-.22.53l-2.25 2.25a.75.75 0 1 1-1.06-1.06L5.44 8 3.72 6.28a.75.75 0 0 1 1.06-1.06l2.25 2.25c.141.14.22.331.22.53Zm1.5 1.5a.75.75 0 0 1 0-1.5h3a.75.75 0 0 1 0 1.5Z"/></svg>
+          </button>
+          <button type="button" class="danger del" title="删除" aria-label="删除主机">
+            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M11 1.75V3h2.25a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1 0-1.5H5V1.75C5 .784 5.784 0 6.75 0h2.5C10.216 0 11 .784 11 1.75ZM4.496 6.675l.66 6.6a.25.25 0 0 0 .249.225h5.19a.25.25 0 0 0 .249-.225l.66-6.6a.75.75 0 0 1 1.492.149l-.66 6.6A1.748 1.748 0 0 1 10.595 15h-5.19a1.75 1.75 0 0 1-1.741-1.575l-.66-6.6a.75.75 0 1 1 1.492-.15ZM6.5 1.75V3h3V1.75a.25.25 0 0 0-.25-.25h-2.5a.25.25 0 0 0-.25.25Z"/></svg>
+          </button>
         </div>`;
       el.querySelector('.open').onclick = (e) => { e.stopPropagation(); openSession(h); };
       el.querySelector('.del').onclick = async (e) => {
@@ -942,7 +984,6 @@
         if (!confirm(`删除主机「${h.name}」？`)) return;
         try {
           await api('/api/v1/hosts/' + h.id, { method: 'DELETE' });
-          // close related sessions
           [...state.sessions.values()].filter((s) => s.host.id === h.id).forEach((s) => closeSession(s.id));
           toast('已删除 ' + h.name);
           await refreshHosts();
@@ -968,15 +1009,13 @@
     constructor(host) {
       this.id = 's' + (++state.sessionSeq);
       this.host = host;
-      this.status = 'connecting'; // connecting | connected | reconnecting | disconnected | error
+      this.status = 'connecting'; // connecting | connected | disconnected | error
       this.ws = null;
       this.term = null;
       this.fit = null;
       this.pane = null;
       this.tabEl = null;
       this.disposed = false;
-      this.reconnectTimer = null;
-      this.reconnectAttempts = 0;
       this._onDataDisp = null;
       this._onResizeDisp = null;
     }
@@ -1244,6 +1283,7 @@
       else s.blur();
     });
     updateTopStatus();
+    renderHosts();
   }
 
   function closeSession(id) {
@@ -1304,7 +1344,7 @@
   function enterApp() {
     state.base = centerBase();
     setLoggedIn(true);
-    $('userPill').textContent = (state.me && state.me.username) || state.user || 'user';
+    setUserChip((state.me && state.me.username) || state.user || 'user');
     setGlobalConn('ok');
     applySidebarCollapsed();
     refreshHosts().catch((e) => toast(e.message, true));
