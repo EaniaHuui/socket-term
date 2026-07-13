@@ -1,30 +1,38 @@
-# Example: TLS reverse proxy for socket-term Center
-# Public port 63507 (allowed on this host) -> localhost:7800
-#
-# Place under Baota site / Nginx conf and adjust ssl_certificate paths.
-# Center must listen on 127.0.0.1:7800 only.
+# Live file on this host: /etc/nginx/sites-available/socket-term.conf
+# Public port 63507 TLS -> 127.0.0.1:7800 (Center)
+# Uses map $connection_upgrade from main nginx.conf (same pattern as openclaw).
 
 server {
     listen 63507 ssl;
+    listen [::]:63507 ssl;
     server_name _;
 
-    ssl_certificate     /path/to/fullchain.pem;
-    ssl_certificate_key /path/to/privkey.pem;
+    ssl_certificate     /etc/nginx/ssl/socket-term.crt;
+    ssl_certificate_key /etc/nginx/ssl/socket-term.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers HIGH:!aNULL:!MD5;
+    ssl_prefer_server_ciphers on;
 
-    client_max_body_size 2m;
+    client_max_body_size 4m;
+
+    access_log /var/log/nginx/socket-term-access.log;
+    error_log  /var/log/nginx/socket-term-error.log;
 
     location / {
         proxy_pass http://127.0.0.1:7800;
         proxy_http_version 1.1;
-        proxy_set_header Host $host;
+
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+
+        proxy_set_header Host $host:$server_port;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
 
-        # WebSocket terminal
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_read_timeout 3600s;
-        proxy_send_timeout 3600s;
+        proxy_connect_timeout 7d;
+        proxy_send_timeout 7d;
+        proxy_read_timeout 7d;
+        proxy_buffering off;
     }
 }
