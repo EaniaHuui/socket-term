@@ -159,3 +159,48 @@ func ParseSecretJSON(raw []byte) (Secret, error) {
 	}
 	return sec, nil
 }
+
+// tunnelConn couples the forwarded channel with its parent SSH client so that
+// closing the tunnel also tears down the underlying connection.
+type tunnelConn struct {
+	net.Conn
+	client *ssh.Client
+}
+
+func (t tunnelConn) Close() error {
+	t.Conn.Close()
+	return t.client.Close()
+}
+
+// DialTCPTunnel opens an SSH connection to the host and forwards a direct-tcpip
+// channel to target (host:port as seen from the SSH host). Used for tunneling
+// binary protocols such as VNC/RFB through the Center.
+func DialTCPTunnel(info DialInfo, target string) (net.Conn, error) {
+	if info.Port <= 0 {
+		info.Port = 22
+	}
+	if info.DialTimeout <= 0 {
+		info.DialTimeout = 15 * time.Second
+	}
+	auth, err := authMethods(info.Secret)
+	if err != nil {
+		return nil, err
+	}
+	cfg := &ssh.ClientConfig{
+		User:            info.Username,
+		Auth:            auth,
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(), // MVP: record fingerprints later
+		Timeout:         info.DialTimeout,
+	}
+	addr := net.JoinHostPort(info.Address, strconv.Itoa(info.Port))
+	client, err := ssh.Dial("tcp", addr, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("ssh dial: %w", err)
+	}
+	conn, err := client.Dial("tcp", target)
+	if err != nil {
+		_ = client.Close()
+		return nil, fmt.Errorf("forward dial %s: %w", target, err)
+	}
+	return tunnelConn{Conn: conn, client: client}, nil
+}

@@ -377,13 +377,13 @@
     }
     .host-item {
       display: grid;
-      grid-template-columns: 36px 1fr auto;
-      gap: 0 11px;
+      grid-template-columns: 30px 1fr auto;
+      gap: 0 10px;
       align-items: center;
-      padding: 11px 11px;
-      border-radius: 12px;
+      padding: 8px 8px 8px 10px;
+      border-radius: 11px;
       border: 1px solid transparent;
-      margin-bottom: 6px;
+      margin-bottom: 4px;
       cursor: pointer;
       transition: background .12s ease, border-color .12s ease, transform .12s ease;
     }
@@ -396,9 +396,9 @@
       border-color: rgba(76,141,255,0.28);
     }
     .host-avatar {
-      width: 36px; height: 36px; border-radius: 11px;
+      width: 30px; height: 30px; border-radius: 9px;
       display: grid; place-items: center;
-      font-size: 13px; font-weight: 700;
+      font-size: 12px; font-weight: 700;
       color: var(--text-2);
       background: var(--panel-2);
       border: 1px solid var(--border);
@@ -410,21 +410,65 @@
       box-shadow: 0 6px 14px rgba(47,111,237,.28);
     }
     .host-body { min-width: 0; }
+    .host-item .name-row {
+      display: flex; align-items: center; gap: 6px; min-width: 0;
+    }
     .host-item .name {
       font-weight: 650;
       font-size: 13px;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      flex: 1; min-width: 0;
     }
+    .name-row .tag.sessions { flex-shrink: 0; }
     .host-item .meta {
-      margin-top: 3px;
+      margin-top: 2px;
       font-size: 11px;
       color: var(--muted);
       font-family: var(--mono);
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
-    .host-item .badges {
-      display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap;
+    .host-item .more {
+      width: 26px; height: 26px; padding: 0;
+      display: grid; place-items: center;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      opacity: 0;
+      transition: opacity .12s ease;
     }
+    .host-item:hover .more,
+    .host-item.active .more { opacity: 1; }
+    .host-item .more:hover { background: rgba(255,255,255,0.08); color: var(--text); }
+    .host-item .more svg { width: 14px; height: 14px; }
+
+    /* host action dropdown */
+    .host-menu {
+      position: absolute;
+      right: 10px; top: calc(100% - 4px);
+      z-index: 30;
+      min-width: 168px;
+      background: linear-gradient(180deg, #1a222e, #141a24);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 5px;
+      box-shadow: 0 16px 40px rgba(0,0,0,.5);
+      display: flex; flex-direction: column;
+    }
+    .host-item { position: relative; }
+    .host-menu button {
+      display: flex; align-items: center; gap: 9px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      color: var(--text-2);
+      text-align: left;
+      width: 100%;
+    }
+    .host-menu button:hover { background: rgba(76,141,255,0.12); color: var(--text); }
+    .host-menu button svg { width: 14px; height: 14px; flex-shrink: 0; }
+    .host-menu button.danger { color: #f0939a; }
+    .host-menu button.danger:hover { background: var(--danger-soft); color: #ff8b93; }
+    .host-menu-sep { height: 1px; background: var(--border); margin: 4px 6px; }
     .tag {
       font-size: 10px;
       line-height: 1;
@@ -590,6 +634,60 @@
       pointer-events: none;
       backdrop-filter: blur(8px);
     }
+
+    /* —— Remote desktop (VNC) pane —— */
+    .desktop-screen {
+      position: absolute; inset: 0;
+      background: #000;
+    }
+    .desktop-toolbar {
+      position: absolute;
+      top: 10px; right: 12px;
+      z-index: 6;
+      display: flex; gap: 6px;
+      opacity: 0;
+      transition: opacity .12s ease;
+    }
+    .desktop-pane.active:hover .desktop-toolbar,
+    .desktop-pane.active:focus-within .desktop-toolbar { opacity: 1; }
+    .desktop-toolbar button {
+      border: 1px solid var(--border-strong);
+      background: rgba(13,17,23,0.92);
+      color: var(--text-2);
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      backdrop-filter: blur(8px);
+      cursor: pointer;
+    }
+    .desktop-toolbar button:hover { color: var(--text); border-color: var(--accent); }
+    .vnc-cred {
+      position: absolute; inset: 0;
+      display: grid; place-items: center;
+      background: rgba(4,8,14,.72);
+      z-index: 7;
+    }
+    .vnc-cred-box {
+      display: flex; flex-direction: column; gap: 10px;
+      width: min(300px, 86vw);
+      background: linear-gradient(180deg, #161d27, #121820);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: var(--shadow);
+    }
+    .vnc-cred-box h4 { margin: 0; font-size: 14px; color: var(--text); }
+    .vnc-cred-box p { margin: 0; font-size: 12px; color: var(--muted); }
+    .vnc-cred-box input {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: #0d1117;
+      color: var(--text);
+      font-size: 13px;
+    }
+    .vnc-cred-box .err { color: var(--danger); font-size: 12px; min-height: 16px; margin: 0; }
+    .vnc-cred-box .modal-actions { margin-top: 2px; }
 
     /* —— Modal —— */
     .modal-backdrop {
@@ -815,7 +913,7 @@
           </div>
         </div>
         <div class="host-list" id="hosts"></div>
-        <div class="side-foot">点击主机打开终端 · 支持多标签并行</div>
+        <div class="side-foot">点击主机开终端 · 显示器按钮开远程桌面</div>
       </aside>
       <section class="workspace">
         <div class="tabs" id="tabs"></div>
@@ -892,6 +990,22 @@
       <div class="modal-actions">
         <button type="button" class="ghost" id="cancelHost">取消</button>
         <button type="submit" class="primary">保存</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Desktop port modal (Shift+click desktop button) -->
+  <div class="modal-backdrop hidden" id="desktopPortModal">
+    <form class="modal" id="desktopPortForm" style="width:min(380px,100%)">
+      <h3>远程桌面端口</h3>
+      <p class="lead">目标主机回环地址上的端口。wayvnc 默认 5900。</p>
+      <div class="field">
+        <label for="deskPort">端口</label>
+        <input id="deskPort" type="number" min="1" max="65535" value="5900" required />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="ghost" id="cancelDesktopPort">取消</button>
+        <button type="submit" class="primary">连接桌面</button>
       </div>
     </form>
   </div>
@@ -1123,43 +1237,76 @@
       const el = document.createElement('div');
       el.className = 'host-item' + (activeHostId === h.id ? ' active' : '');
       const openCount = [...state.sessions.values()].filter((s) => s.host.id === h.id).length;
-      const authTags = [
-        h.has_password ? '<span class="tag">密码</span>' : '',
-        h.has_private_key ? '<span class="tag">密钥</span>' : '',
-        openCount ? `<span class="tag sessions">${openCount} 会话</span>` : '',
-      ].join('');
       el.innerHTML = `
         <div class="host-avatar">${escapeHtml(initialOf(h.name))}</div>
         <div class="host-body">
-          <div class="name">${escapeHtml(h.name)}</div>
+          <div class="name-row">
+            <span class="name">${escapeHtml(h.name)}</span>
+            ${openCount ? `<span class="tag sessions">${openCount}</span>` : ''}
+          </div>
           <div class="meta">${escapeHtml(h.ssh_username)}@${escapeHtml(h.address)}:${h.port}</div>
-          <div class="badges">${authTags}</div>
         </div>
-        <div class="actions">
-          <button type="button" class="open" title="新终端" aria-label="打开终端">
-            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M0 2.75C0 1.784.784 1 1.75 1h12.5c.966 0 1.75.784 1.75 1.75v10.5A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25Zm1.75-.25a.25.25 0 0 0-.25.25v10.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25V2.75a.25.25 0 0 0-.25-.25ZM7.25 8a.75.75 0 0 1-.22.53l-2.25 2.25a.75.75 0 1 1-1.06-1.06L5.44 8 3.72 6.28a.75.75 0 0 1 1.06-1.06l2.25 2.25c.141.14.22.331.22.53Zm1.5 1.5a.75.75 0 0 1 0-1.5h3a.75.75 0 0 1 0 1.5Z"/></svg>
-          </button>
-          <button type="button" class="danger del" title="删除" aria-label="删除主机">
-            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M11 1.75V3h2.25a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1 0-1.5H5V1.75C5 .784 5.784 0 6.75 0h2.5C10.216 0 11 .784 11 1.75ZM4.496 6.675l.66 6.6a.25.25 0 0 0 .249.225h5.19a.25.25 0 0 0 .249-.225l.66-6.6a.75.75 0 0 1 1.492.149l-.66 6.6A1.748 1.748 0 0 1 10.595 15h-5.19a1.75 1.75 0 0 1-1.741-1.575l-.66-6.6a.75.75 0 1 1 1.492-.15ZM6.5 1.75V3h3V1.75a.25.25 0 0 0-.25-.25h-2.5a.25.25 0 0 0-.25.25Z"/></svg>
-          </button>
-        </div>`;
-      el.querySelector('.open').onclick = (e) => { e.stopPropagation(); openSession(h); };
-      el.querySelector('.del').onclick = async (e) => {
-        e.stopPropagation();
-        if (!confirm(`删除主机「${h.name}」？`)) return;
-        try {
-          await api('/api/v1/hosts/' + h.id, { method: 'DELETE' });
-          [...state.sessions.values()].filter((s) => s.host.id === h.id).forEach((s) => closeSession(s.id));
-          toast('已删除 ' + h.name);
-          await refreshHosts();
-        } catch (err) {
-          toast(err.message, true);
-        }
-      };
+        <button type="button" class="more" title="更多操作" aria-label="更多操作">
+          <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm-5 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm10 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z"/></svg>
+        </button>`;
+      el.querySelector('.more').onclick = (e) => { e.stopPropagation(); toggleHostMenu(el, h); };
       el.onclick = () => openSession(h);
       box.appendChild(el);
     });
   }
+
+  // —— Host action menu (···) ——
+  let hostMenuEl = null;
+  function closeHostMenu() {
+    if (hostMenuEl) { hostMenuEl.remove(); hostMenuEl = null; }
+  }
+  function toggleHostMenu(itemEl, host) {
+    if (hostMenuEl && hostMenuEl.dataset.for === String(host.id)) { closeHostMenu(); return; }
+    closeHostMenu();
+    const menu = document.createElement('div');
+    menu.className = 'host-menu';
+    menu.dataset.for = String(host.id);
+    menu.innerHTML = `
+      <button type="button" data-act="term">
+        <svg viewBox="0 0 16 16" fill="currentColor"><path d="M0 2.75C0 1.784.784 1 1.75 1h12.5c.966 0 1.75.784 1.75 1.75v10.5A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25Zm1.75-.25a.25.25 0 0 0-.25.25v10.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25V2.75a.25.25 0 0 0-.25-.25ZM7.25 8a.75.75 0 0 1-.22.53l-2.25 2.25a.75.75 0 1 1-1.06-1.06L5.44 8 3.72 6.28a.75.75 0 0 1 1.06-1.06l2.25 2.25c.141.14.22.331.22.53Zm1.5 1.5a.75.75 0 0 1 0-1.5h3a.75.75 0 0 1 0 1.5Z"/></svg>
+        新终端
+      </button>
+      <button type="button" data-act="desk">
+        <svg viewBox="0 0 16 16" fill="currentColor"><path d="M1.75 2.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25ZM0 2.75C0 1.784.784 1 1.75 1h12.5c.966 0 1.75.784 1.75 1.75v7.5A1.75 1.75 0 0 1 14.25 12H1.75A1.75 1.75 0 0 1 0 10.25Zm9.5 11.75h-3a.75.75 0 0 1 0-1.5h3a.75.75 0 0 1 0 1.5Zm1-2.5H5.5a.75.75 0 0 1 0-1.5h5a.75.75 0 0 1 0 1.5Z"/></svg>
+        远程桌面
+      </button>
+      <button type="button" data-act="deskport">
+        <svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 4a4 4 0 0 1 6.83-2.85.75.75 0 0 1-1.06 1.06A2.5 2.5 0 0 0 5.5 4H7a.75.75 0 0 1 0 1.5H4a.75.75 0 0 1-.75-.75V1.75a.75.75 0 0 1 1.5 0Zm8 8a4 4 0 0 1-6.83 2.85.75.75 0 0 1 1.06-1.06A2.5 2.5 0 0 0 10.5 12H9a.75.75 0 0 1 0-1.5h3a.75.75 0 0 1 .75.75v2.75a.75.75 0 0 1-1.5 0Z"/></svg>
+        桌面(自定义端口)
+      </button>
+      <div class="host-menu-sep"></div>
+      <button type="button" data-act="del" class="danger">
+        <svg viewBox="0 0 16 16" fill="currentColor"><path d="M11 1.75V3h2.25a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1 0-1.5H5V1.75C5 .784 5.784 0 6.75 0h2.5C10.216 0 11 .784 11 1.75ZM4.496 6.675l.66 6.6a.25.25 0 0 0 .249.225h5.19a.25.25 0 0 0 .249-.225l.66-6.6a.75.75 0 0 1 1.492.149l-.66 6.6A1.748 1.748 0 0 1 10.595 15h-5.19a1.75 1.75 0 0 1-1.741-1.575l-.66-6.6a.75.75 0 1 1 1.492-.15ZM6.5 1.75V3h3V1.75a.25.25 0 0 0-.25-.25h-2.5a.25.25 0 0 0-.25.25Z"/></svg>
+        删除主机
+      </button>`;
+    menu.querySelectorAll('button').forEach((b) => { b.onclick = (e) => e.stopPropagation(); });
+    menu.querySelector('[data-act="term"]').onclick = (e) => { e.stopPropagation(); closeHostMenu(); openSession(host); };
+    menu.querySelector('[data-act="desk"]').onclick = (e) => { e.stopPropagation(); closeHostMenu(); openDesktop(host); };
+    menu.querySelector('[data-act="deskport"]').onclick = (e) => { e.stopPropagation(); closeHostMenu(); openDesktopWithPortModal(host); };
+    menu.querySelector('[data-act="del"]').onclick = async (e) => {
+      e.stopPropagation();
+      closeHostMenu();
+      if (!confirm(`删除主机「${host.name}」？`)) return;
+      try {
+        await api('/api/v1/hosts/' + host.id, { method: 'DELETE' });
+        [...state.sessions.values()].filter((s) => s.host.id === host.id).forEach((s) => closeSession(s.id));
+        toast('已删除 ' + host.name);
+        await refreshHosts();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+    itemEl.appendChild(menu);
+    hostMenuEl = menu;
+  }
+  document.addEventListener('click', (e) => {
+    if (hostMenuEl && !hostMenuEl.contains(e.target) && !e.target.closest('.host-item .more')) closeHostMenu();
+  });
 
   function escapeHtml(s) {
     return String(s)
@@ -1428,6 +1575,294 @@
     renderHosts();
     $('emptyTerm').classList.add('hidden');
   }
+
+  // —— Remote desktop sessions (noVNC over the tunnel endpoint) ——
+  // Mirrors Session's external surface (mount/focus/blur/dispose + host/status)
+  // so tab switching and session counting need no changes.
+  let RFBModule = null; // lazily imported ES module
+  class DesktopSession {
+    constructor(host, port) {
+      this.id = 'd' + (++state.sessionSeq);
+      this.host = host;
+      this.port = port || 5900;
+      this.status = 'connecting';
+      this.rfb = null;
+      this.pane = null;
+      this.tabEl = null;
+      this.statusEl = null;
+      this.disposed = false;
+      this._manualClose = false;
+    }
+
+    mount() {
+      const pane = document.createElement('div');
+      pane.className = 'term-pane desktop-pane';
+      pane.dataset.sid = this.id;
+      $('termArea').appendChild(pane);
+      this.pane = pane;
+
+      const statusEl = document.createElement('div');
+      statusEl.className = 'term-status';
+      statusEl.textContent = '连接中… · ' + hostLabel(this.host);
+      pane.appendChild(statusEl);
+      this.statusEl = statusEl;
+
+      const screen = document.createElement('div');
+      screen.className = 'desktop-screen';
+      pane.appendChild(screen);
+      this.screen = screen;
+
+      const bar = document.createElement('div');
+      bar.className = 'desktop-toolbar';
+      bar.innerHTML = `
+        <button type="button" class="cad" title="发送 Ctrl+Alt+Del">Ctrl+Alt+Del</button>
+        <button type="button" class="clw" title="发送 Command+W (关闭远程窗口/标签)">⌘W</button>
+        <button type="button" class="fs" title="全屏/退出全屏">全屏</button>
+        <button type="button" class="disc" title="断开桌面">断开</button>`;
+      bar.querySelector('.cad').onclick = (e) => { e.stopPropagation(); try { this.rfb && this.rfb.sendCtrlAltDel(); } catch (_) {} };
+      bar.querySelector('.clw').onclick = (e) => {
+        e.stopPropagation();
+        if (!this.rfb) return;
+        // Command(Meta)+W:先按住修饰键,敲W,再松修饰键
+        try {
+          this.rfb.sendKey(0xffe7, 'MetaLeft', true);   // XK_Meta_L
+          this.rfb.sendKey(0x0077, 'KeyW', true);       // XK_w
+          this.rfb.sendKey(0x0077, 'KeyW', false);
+          this.rfb.sendKey(0xffe7, 'MetaLeft', false);
+        } catch (_) {}
+      };
+      bar.querySelector('.fs').onclick = (e) => {
+        e.stopPropagation();
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        else this.pane.requestFullscreen && this.pane.requestFullscreen().catch(() => {});
+      };
+      bar.querySelector('.disc').onclick = (e) => { e.stopPropagation(); closeSession(this.id); };
+      pane.appendChild(bar);
+
+      const tab = document.createElement('div');
+      tab.className = 'tab';
+      tab.dataset.sid = this.id;
+      tab.innerHTML = `<span class="dot warn"></span><span class="label"></span><button type="button" class="close" title="关闭">×</button>`;
+      tab.querySelector('.label').textContent = '桌面·' + hostLabel(this.host);
+      tab.onclick = (e) => {
+        if (e.target.classList.contains('close')) return;
+        activateSession(this.id);
+      };
+      tab.querySelector('.close').onclick = (e) => { e.stopPropagation(); closeSession(this.id); };
+      $('tabs').appendChild(tab);
+      this.tabEl = tab;
+
+      this.connect();
+    }
+
+    setStatus(st, detail) {
+      this.status = st;
+      const labels = {
+        connecting: '连接中…',
+        connected: '已连接',
+        disconnected: '已断开',
+        error: '连接失败',
+        credwait: '等待 VNC 密码',
+      };
+      if (this.statusEl) {
+        this.statusEl.textContent = (detail || labels[st] || st) + ' · ' + hostLabel(this.host);
+        this.statusEl.style.display = st === 'connected' ? 'none' : 'block';
+      }
+      const dot = this.tabEl && this.tabEl.querySelector('.dot');
+      if (dot) {
+        dot.className = 'dot ' + (
+          st === 'connected' ? 'ok' :
+          st === 'connecting' || st === 'credwait' ? 'warn' : 'err'
+        );
+      }
+      if (state.activeSessionId === this.id) updateTopStatus();
+    }
+
+    showCredForm(reason) {
+      this.hideCredForm();
+      this.setStatus('credwait');
+      const wrap = document.createElement('div');
+      wrap.className = 'vnc-cred';
+      wrap.innerHTML = `
+        <form class="vnc-cred-box">
+          <h4>VNC 密码</h4>
+          <p>${reason ? escapeHtml(reason) : hostLabel(this.host) + ' 需要密码才能查看桌面'}</p>
+          <input type="password" autocomplete="off" placeholder="VNC 密码" autofocus />
+          <p class="err"></p>
+          <div class="modal-actions">
+            <button type="button" class="ghost cancel">取消</button>
+            <button type="submit" class="primary">连接</button>
+          </div>
+        </form>`;
+      const form = wrap.querySelector('form');
+      const input = wrap.querySelector('input');
+      const errEl = wrap.querySelector('.err');
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        const pw = input.value;
+        if (!pw) { input.focus(); return; }
+        try { this._lastTriedPw = pw; this.rfb && this.rfb.sendCredentials({ password: pw }); } catch (_) {}
+        errEl.textContent = '';
+        input.value = '';
+        this.setStatus('connecting');
+      };
+      wrap.querySelector('.cancel').onclick = () => closeSession(this.id);
+      this.pane.appendChild(wrap);
+      this.credEl = wrap;
+      requestAnimationFrame(() => input.focus());
+    }
+
+    hideCredForm() {
+      if (this.credEl) { this.credEl.remove(); this.credEl = null; }
+    }
+
+    async connect() {
+      if (this.disposed) return;
+      if (!state.token) {
+        this.setStatus('error', '未登录');
+        return;
+      }
+      this.setStatus('connecting');
+      if (!RFBModule) {
+        try {
+          RFBModule = await import('./vnc/core/rfb.js');
+        } catch (e) {
+          this.setStatus('error', '桌面组件加载失败（请硬刷新重试）');
+          return;
+        }
+      }
+      if (this.disposed) return;
+      const url = `${wsBase()}/api/v1/tunnel?token=${encodeURIComponent(state.token)}&host_id=${this.host.id}&port=${this.port}`;
+      const cached = sessionStorage.getItem('st_vnc_pw_' + this.host.id) || '';
+      try {
+        this._lastTriedPw = cached || null;
+        // preferredSecurityTypes [2] = VNC Auth (DES)。wayvnc/neatvnc 1.0.1 的
+        // ARD(30)/VeNCrypt 路径会崩溃或不兼容,rfb.js 已打补丁支持此选项。
+        this.rfb = new RFBModule.default(this.screen, url, Object.assign(
+          { preferredSecurityTypes: [2] },
+          cached ? { credentials: { password: cached } } : {},
+        ));
+      } catch (e) {
+        this.setStatus('error', e.message || 'RFB 创建失败');
+        return;
+      }
+      this.rfb.scaleViewport = true;
+      this.rfb.addEventListener('connect', () => {
+        this.hideCredForm();
+        this.setStatus('connected');
+        // Remember the password that just worked (session-scoped, per host).
+        const pw = this._lastTriedPw;
+        if (pw) sessionStorage.setItem('st_vnc_pw_' + this.host.id, pw);
+      });
+      this.rfb.addEventListener('disconnect', (ev) => {
+        if (this.disposed || this._manualClose) return;
+        const why = ev.detail && ev.detail.reason ? '（' + ev.detail.reason + '）' : '';
+        if (this.status === 'credwait') return; // wrong password loop handled by credentialsrequired
+        this.setStatus('disconnected', '已断开' + why);
+      });
+      this.rfb.addEventListener('credentialsrequired', () => {
+        sessionStorage.removeItem('st_vnc_pw_' + this.host.id); // cached one was wrong
+        this.showCredForm('');
+      });
+      this.rfb.addEventListener('desktopname', (ev) => {
+        const n = ev.detail && ev.detail.name;
+        if (n && this.status === 'connected') this.setStatus('connected');
+      });
+      // 远端剪贴板变化 → 同步到本地(读剪贴板方向)
+      this.rfb.addEventListener('clipboard', (ev) => {
+        const text = ev.detail && ev.detail.text;
+        if (!text) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => {
+            toast('已从远程复制 ' + text.length + ' 字');
+          }).catch(() => {});
+        }
+      });
+      // 本地 → 远端:桌面获得焦点时按 Ctrl/Cmd+V,读取系统剪贴板转发
+      // (浏览器安全限制:不能静默读剪贴板,必须由用户按键触发)
+      this._pasteHook = (e) => {
+        if (this.disposed || this.status !== 'connected') return;
+        if (state.activeSessionId !== this.id) return;
+        if (!(e.ctrlKey || e.metaKey) || (e.key !== 'v' && e.key !== 'V')) return;
+        if (!navigator.clipboard || !navigator.clipboard.readText) return;
+        e.preventDefault();
+        e.stopPropagation();
+        navigator.clipboard.readText().then((text) => {
+          if (text && this.rfb) {
+            this.rfb.clipboardPasteFrom(text);
+            toast('已粘贴 ' + text.length + ' 字到远程');
+          }
+        }).catch(() => {
+          toast('无法读取剪贴板:请在地址栏左侧允许剪贴板权限', true);
+        });
+      };
+      document.addEventListener('keydown', this._pasteHook, true);
+    }
+
+    focus() {
+      if (!this.pane) return;
+      this.pane.classList.add('active');
+      if (this.tabEl) this.tabEl.classList.add('active');
+    }
+
+    blur() {
+      if (this.pane) this.pane.classList.remove('active');
+      if (this.tabEl) this.tabEl.classList.remove('active');
+    }
+
+    dispose() {
+      this.disposed = true;
+      this._manualClose = true;
+      if (this._pasteHook) {
+        document.removeEventListener('keydown', this._pasteHook, true);
+        this._pasteHook = null;
+      }
+      this.hideCredForm();
+      if (this.rfb) {
+        try { this.rfb.disconnect(); } catch (_) {}
+        this.rfb = null;
+      }
+      if (this.pane) this.pane.remove();
+      if (this.tabEl) this.tabEl.remove();
+    }
+  }
+
+  function openDesktop(host, port) {
+    const s = new DesktopSession(host, port);
+    state.sessions.set(s.id, s);
+    s.mount();
+    activateSession(s.id);
+    renderHosts();
+    $('emptyTerm').classList.add('hidden');
+  }
+
+  let desktopPortTarget = null;
+  function openDesktopWithPortModal(host) {
+    desktopPortTarget = host;
+    $('deskPort').value = '5900';
+    $('desktopPortModal').classList.remove('hidden');
+    requestAnimationFrame(() => $('deskPort').focus());
+  }
+  function closeDesktopPortModal() {
+    $('desktopPortModal').classList.add('hidden');
+    desktopPortTarget = null;
+  }
+  $('desktopPortForm').onsubmit = (e) => {
+    e.preventDefault();
+    const port = parseInt($('deskPort').value, 10);
+    const host = desktopPortTarget;
+    closeDesktopPortModal();
+    if (host && port > 0 && port < 65536) openDesktop(host, port);
+  };
+  $('cancelDesktopPort').onclick = closeDesktopPortModal;
+  $('desktopPortModal').addEventListener('click', (e) => {
+    if (e.target === $('desktopPortModal')) closeDesktopPortModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('desktopPortModal').classList.contains('hidden')) {
+      closeDesktopPortModal();
+    }
+  });
 
   function activateSession(id) {
     state.activeSessionId = id;

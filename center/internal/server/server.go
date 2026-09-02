@@ -24,7 +24,10 @@ type Server struct {
 	Content    *contentcrypto.Box // nil = terminal frames are plaintext JSON
 	SessionTTL time.Duration
 	Now        func() time.Time
-	mux        *http.ServeMux
+	// TunnelDialer opens the SSH-forwarded TCP channel for /api/v1/tunnel.
+	// nil falls back to sshTunnelDialer; tests swap it for a fake.
+	TunnelDialer TunnelDialer
+	mux          *http.ServeMux
 }
 
 func New(st *store.Store, v *vault.Vault, content *contentcrypto.Box, sessionTTL time.Duration) *Server {
@@ -58,6 +61,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("PUT /api/v1/hosts/{id}", s.handleUpdateHost)
 	s.mux.HandleFunc("DELETE /api/v1/hosts/{id}", s.handleDeleteHost)
 	s.mux.Handle("/api/v1/terminal", s.terminalWSHandler())
+	s.mux.Handle("/api/v1/tunnel", s.tunnelWSHandler())
 	s.routesSecurity()
 	// Optional static smoke UI (ticket 05/06 desktop client is the real product surface).
 	s.mux.Handle("GET /ui/", http.StripPrefix("/ui/", http.FileServer(http.Dir(webDir()))))

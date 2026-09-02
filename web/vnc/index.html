@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <!--
+        socket-term VNC page: noVNC lite UI pointed at the Center tunnel
+        endpoint /api/v1/tunnel?token=...&host_id=...&port=...
+        Based on noVNC vnc_lite.html (MPL 2.0 / BSD 2-Clause, see LICENSE.txt).
+    -->
+    <title>socket-term VNC</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+
+    <style>
+        html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #1a1a1a; color: #eee; font-family: system-ui, sans-serif; }
+        #top_bar { background: #333; padding: 6px 10px; display: flex; align-items: center; gap: 12px; }
+        #status { flex: 1; }
+        #sendCtrlAltDelButton, #disconnectButton { background: #555; color: #fff; padding: 4px 10px; border-radius: 4px; cursor: pointer; user-select: none; }
+        #sendCtrlAltDelButton:hover, #disconnectButton:hover { background: #777; }
+        #screen { width: 100%; height: calc(100% - 34px); }
+        #connect_bar { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(0,0,0,.85); z-index: 10; }
+        #connect_bar label { color: #aaa; font-size: 13px; }
+        #connect_bar input, #connect_bar select { padding: 6px 8px; border-radius: 4px; border: 1px solid #555; background: #222; color: #eee; min-width: 260px; }
+        #connect_bar select option { background: #222; }
+        #connectButton { padding: 8px 24px; border-radius: 4px; border: none; background: #2e7d32; color: #fff; cursor: pointer; font-size: 15px; }
+        #connectButton:hover { background: #388e3c; }
+        .err { color: #ff6b6b; font-size: 13px; min-height: 18px; }
+    </style>
+
+    <script type="module" crossorigin="anonymous">
+        import RFB from './core/rfb.js';
+
+        let rfb = null;
+        let connected = false;
+
+        const $ = id => document.getElementById(id);
+
+        function status(text) { $('status').textContent = text; }
+
+        function connectedToServer(e) {
+            connected = true;
+            status("已连接");
+            $('connect_bar').style.display = 'none';
+        }
+
+        function disconnectedFromServer(e) {
+            connected = false;
+            rfb = null;
+            status("已断开");
+            $('connect_bar').style.display = 'flex';
+            if (e.detail && e.detail.clean === false) {
+                $('connect_error').textContent = '连接异常断开: ' + (e.detail.reason || '未知原因');
+            }
+        }
+
+        function credentialsAreRequired(e) {
+            const password = prompt("请输入 VNC 密码:");
+            if (rfb) rfb.sendCredentials({ password: password });
+        }
+
+        function updateDesktopName(e) {
+            status("桌面: " + e.detail.name);
+        }
+
+        function sendCtrlAltDel() { if (rfb) rfb.sendCtrlAltDel(); return false; }
+
+        function readParam(name, def) {
+            const re = new RegExp('.*[?&]' + name + '=([^&#]*)'),
+                  match = ''.concat(document.location.href, window.location.hash).match(re);
+            if (match) return decodeURIComponent(match[1]);
+            return def;
+        }
+
+        function connect() {
+            $('connect_error').textContent = '';
+            const token = $('token_input').value.trim() || localStorage.getItem('st_token') || '';
+            const hostId = $('host_input').value.trim();
+            const port = $('port_input').value.trim() || '5900';
+            if (!token) { $('connect_error').textContent = '缺少 token:请先在 /ui/ 登录,或手动粘贴'; return; }
+            if (!hostId) { $('connect_error').textContent = '缺少 host_id'; return; }
+
+            const url = 'wss://' + window.location.host + '/api/v1/tunnel'
+                + '?token=' + encodeURIComponent(token)
+                + '&host_id=' + encodeURIComponent(hostId)
+                + '&port=' + encodeURIComponent(port);
+
+            status("连接中…");
+            // preferredSecurityTypes [2] = VNC Auth (DES),避开 neatvnc 1.0.1 崩溃路径
+            rfb = new RFB($('screen'), url, { preferredSecurityTypes: [2] });
+            rfb.addEventListener("connect", connectedToServer);
+            rfb.addEventListener("disconnect", disconnectedFromServer);
+            rfb.addEventListener("credentialsrequired", credentialsAreRequired);
+            rfb.addEventListener("desktopname", updateDesktopName);
+            rfb.scaleViewport = true;
+
+            // 远端剪贴板 → 本地
+            rfb.addEventListener("clipboard", (ev) => {
+                const text = ev.detail && ev.detail.text;
+                if (text && navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).catch(() => {});
+                }
+            });
+        }
+
+        // 本地 → 远端:Ctrl/Cmd+V 时读系统剪贴板转发(浏览器要求用户手势触发)
+        document.addEventListener('keydown', (e) => {
+            if (!connected || !rfb) return;
+            if (!(e.ctrlKey || e.metaKey) || (e.key !== 'v' && e.key !== 'V')) return;
+            if (!navigator.clipboard || !navigator.clipboard.readText) return;
+            e.preventDefault();
+            e.stopPropagation();
+            navigator.clipboard.readText().then((text) => {
+                if (text) rfb.clipboardPasteFrom(text);
+            }).catch(() => {
+                status("无法读取剪贴板:请允许剪贴板权限");
+            });
+        }, true);
+
+        // Prefill from URL (host_id=, port=) so the main UI can deep-link.
+        const qHost = readParam('host_id');
+        const qPort = readParam('port');
+        if (qPort) $('port_input').value = qPort;
+        if (localStorage.getItem('st_token')) {
+            $('token_input').placeholder = '(已从登录会话读取)';
+        }
+
+        // Load the host list into a dropdown via the same API the main UI uses.
+        function loadHosts() {
+            const token = localStorage.getItem('st_token') || $('token_input').value.trim();
+            if (!token) return;
+            fetch('/api/v1/hosts', { headers: { 'Authorization': 'Bearer ' + token } })
+                .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+                .then(data => {
+                    const sel = $('host_input');
+                    sel.innerHTML = '';
+                    const hosts = (data && data.hosts) || [];
+                    if (hosts.length === 0) {
+                        sel.innerHTML = '<option value="">(无主机,请先在 /ui/ 添加)</option>';
+                        return;
+                    }
+                    for (const h of hosts) {
+                        const opt = document.createElement('option');
+                        opt.value = h.id;
+                        opt.textContent = h.id + ' · ' + h.name + ' (' + h.address + ':' + h.port + ')';
+                        sel.appendChild(opt);
+                    }
+                    if (qHost) sel.value = qHost; // deep-link wins when present
+                })
+                .catch(err => {
+                    const sel = $('host_input');
+                    sel.innerHTML = '<option value="">加载失败: ' + err.message + '</option>';
+                });
+        }
+        loadHosts();
+        $('token_input').addEventListener('change', loadHosts);
+
+        $('sendCtrlAltDelButton').onclick = sendCtrlAltDel;
+        $('connectButton').onclick = connect;
+        $('disconnectButton').onclick = () => { if (rfb) rfb.disconnect(); };
+    </script>
+</head>
+
+<body>
+    <div id="top_bar">
+        <div id="status">未连接</div>
+        <div id="sendCtrlAltDelButton">Ctrl+Alt+Del</div>
+        <div id="disconnectButton">断开</div>
+    </div>
+
+    <div id="connect_bar">
+        <label>Token(留空自动读取登录会话)</label>
+        <input id="token_input" type="password" autocomplete="off">
+        <label>主机(自动读取你的 Host 列表)</label>
+        <select id="host_input"><option value="">加载中…</option></select>
+        <label>端口(目标主机回环端口)</label>
+        <input id="port_input" type="text" inputmode="numeric" value="5900">
+        <div id="connect_error" class="err"></div>
+        <button id="connectButton">连接桌面</button>
+    </div>
+
+    <div id="screen">
+        <!-- remote screen renders here -->
+    </div>
+</body>
+</html>
