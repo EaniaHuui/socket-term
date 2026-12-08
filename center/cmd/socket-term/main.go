@@ -12,6 +12,7 @@ import (
 
 	"github.com/EaniaHuui/socket-term/center/internal/config"
 	"github.com/EaniaHuui/socket-term/center/internal/contentcrypto"
+	"github.com/EaniaHuui/socket-term/center/internal/rdpgate"
 	"github.com/EaniaHuui/socket-term/center/internal/server"
 	"github.com/EaniaHuui/socket-term/center/internal/store"
 	"github.com/EaniaHuui/socket-term/center/internal/vault"
@@ -37,12 +38,23 @@ func main() {
 	// Content encryption is admin-managed in the UI (stored sealed in SQLite).
 	// Env SOCKET_TERM_CONTENT_PSK is optional legacy seed only when DB has no PSK.
 	srv := server.New(st, vlt, nil, time.Duration(cfg.SessionTTL)*time.Hour)
+	srv.RDPPublicHost = cfg.RDPPublicHost
+	if cfg.RDPPortMin > 0 && cfg.RDPPortMax >= cfg.RDPPortMin {
+		srv.RDPGate = rdpgate.NewManager(rdpgate.Config{
+			BindAddr: cfg.RDPBind,
+			PortMin:  cfg.RDPPortMin,
+			PortMax:  cfg.RDPPortMax,
+		})
+	}
 	ctx := context.Background()
 	if err := srv.BootstrapAdmin(ctx, cfg.AdminUser, cfg.AdminPass); err != nil {
 		log.Fatalf("bootstrap admin: %v", err)
 	}
 	if err := srv.LoadContentEncryption(ctx); err != nil {
 		log.Fatalf("load content encryption: %v", err)
+	}
+	if err := srv.RestoreRDPGates(ctx); err != nil {
+		log.Fatalf("restore rdp gates: %v", err)
 	}
 	if cfg.ContentPSK != "" && srv.ContentEncryption() == "off" {
 		// One-time seed from env into DB for advanced deploys; prefer admin UI.
@@ -70,7 +82,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("listen %s: %v", cfg.Listen, err)
 	}
-	log.Printf("socket-term center listening on http://%s (content_encryption=%s)", ln.Addr(), srv.ContentEncryption())
+	log.Printf("socket-term center listening on http://%s (content_encryption=%s rdp_ports=%s)",
+		ln.Addr(), srv.ContentEncryption(), rdpPortsLog(srv.RDPGate))
 
 	go func() {
 		if err := httpServer.Serve(ln); err != nil && err != http.ErrServerClosed {
@@ -84,5 +97,15 @@ func main() {
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	if srv.RDPGate != nil {
+		srv.RDPGate.CloseAll()
+	}
 	_ = httpServer.Shutdown(shutdownCtx)
+}
+
+func rdpPortsLog(m *rdpgate.Manager) string {
+	if m == nil || !m.Enabled() {
+		return "disabled"
+	}
+	return m.PortRangeString()
 }

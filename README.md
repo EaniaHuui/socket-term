@@ -21,6 +21,7 @@ Browser / desktop UI
 - Admin bootstrap from environment variables; Admin can create users
 - Per-user host inventory (password and/or private key, encrypted at rest)
 - WebSocket terminal sessions (xterm.js UI at `/ui/`)
+- On-demand direct RDP gate for macOS & mobile Microsoft Windows App (`POST /api/v1/rdp`, auto-expiring + IP-locked TCP→SSH tunnel to target `127.0.0.1:3389`; see [`docs/rdp-tunnel.md`](./docs/rdp-tunnel.md))
 - Multi-tab sessions, collapsible host sidebar
 - Sample Nginx reverse proxy + systemd unit
 
@@ -67,6 +68,9 @@ See [`deploy/README.md`](./deploy/README.md) and the Nginx/systemd examples unde
 | `SOCKET_TERM_MASTER_KEY` | Encryption key for stored host secrets (**required**) |
 | `SOCKET_TERM_LISTEN` | Bind address (default `127.0.0.1:7800`) |
 | `SOCKET_TERM_DB` | SQLite path |
+| `SOCKET_TERM_RDP_PORTS` | Optional TCP port or range for on-demand RDP gates (e.g. `33890-33899`) |
+| `SOCKET_TERM_RDP_BIND` | Bind address for RDP gates (default `0.0.0.0`) |
+| `SOCKET_TERM_RDP_PUBLIC_HOST` | Optional advertised host/IP for RDP clients |
 
 **Never commit `.env`, database files, or TLS private keys.**
 
@@ -81,6 +85,7 @@ See [`deploy/README.md`](./deploy/README.md) and the Nginx/systemd examples unde
 | `GET`/`POST` | `/api/v1/hosts` | List / create (secrets not returned) |
 | `GET`/`PUT`/`DELETE` | `/api/v1/hosts/{id}` | Owner-scoped |
 | WebSocket | `/api/v1/terminal?token=&host_id=` | JSON frames: `input` / `resize` / `output` |
+| `GET`/`POST`/`DELETE` | `/api/v1/rdp`, `/api/v1/rdp/{id}` | On-demand IP-locked TCP→SSH RDP gate for macOS & mobile Windows App |
 
 ## Admin vs regular user
 

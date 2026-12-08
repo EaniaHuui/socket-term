@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/EaniaHuui/socket-term/center/internal/contentcrypto"
+	"github.com/EaniaHuui/socket-term/center/internal/rdpgate"
 	"github.com/EaniaHuui/socket-term/center/internal/store"
 	"github.com/EaniaHuui/socket-term/center/internal/vault"
 	"golang.org/x/crypto/bcrypt"
@@ -24,10 +25,12 @@ type Server struct {
 	Content    *contentcrypto.Box // nil = terminal frames are plaintext JSON
 	SessionTTL time.Duration
 	Now        func() time.Time
-	// TunnelDialer opens the SSH-forwarded TCP channel for /api/v1/tunnel.
+	// TunnelDialer opens the SSH-forwarded TCP channel for on-demand RDP gates.
 	// nil falls back to sshTunnelDialer; tests swap it for a fake.
-	TunnelDialer TunnelDialer
-	mux          *http.ServeMux
+	TunnelDialer  TunnelDialer
+	RDPGate       *rdpgate.Manager
+	RDPPublicHost string
+	mux           *http.ServeMux
 }
 
 func New(st *store.Store, v *vault.Vault, content *contentcrypto.Box, sessionTTL time.Duration) *Server {
@@ -61,7 +64,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("PUT /api/v1/hosts/{id}", s.handleUpdateHost)
 	s.mux.HandleFunc("DELETE /api/v1/hosts/{id}", s.handleDeleteHost)
 	s.mux.Handle("/api/v1/terminal", s.terminalWSHandler())
-	s.mux.Handle("/api/v1/tunnel", s.tunnelWSHandler())
+	s.mux.HandleFunc("GET /api/v1/rdp", s.handleListRDP)
+	s.mux.HandleFunc("POST /api/v1/rdp", s.handleOpenRDP)
+	s.mux.HandleFunc("DELETE /api/v1/rdp/{id}", s.handleCloseRDP)
 	s.routesSecurity()
 	// Optional static smoke UI (ticket 05/06 desktop client is the real product surface).
 	s.mux.Handle("GET /ui/", http.StripPrefix("/ui/", http.FileServer(http.Dir(webDir()))))
@@ -423,6 +428,9 @@ func (s *Server) handleDeleteHost(w http.ResponseWriter, r *http.Request) {
 		}
 		writeErr(w, http.StatusInternalServerError, "internal error")
 		return
+	}
+	if s.RDPGate != nil {
+		s.RDPGate.CloseForHost(u.ID, id)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

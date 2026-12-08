@@ -635,59 +635,66 @@
       backdrop-filter: blur(8px);
     }
 
-    /* —— Remote desktop (VNC) pane —— */
-    .desktop-screen {
-      position: absolute; inset: 0;
-      background: #000;
-    }
-    .desktop-toolbar {
-      position: absolute;
-      top: 10px; right: 12px;
-      z-index: 6;
-      display: flex; gap: 6px;
-      opacity: 0;
-      transition: opacity .12s ease;
-    }
-    .desktop-pane.active:hover .desktop-toolbar,
-    .desktop-pane.active:focus-within .desktop-toolbar { opacity: 1; }
-    .desktop-toolbar button {
-      border: 1px solid var(--border-strong);
-      background: rgba(13,17,23,0.92);
-      color: var(--text-2);
-      font-size: 11px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      backdrop-filter: blur(8px);
-      cursor: pointer;
-    }
-    .desktop-toolbar button:hover { color: var(--text); border-color: var(--accent); }
-    .vnc-cred {
-      position: absolute; inset: 0;
-      display: grid; place-items: center;
-      background: rgba(4,8,14,.72);
-      z-index: 7;
-    }
-    .vnc-cred-box {
-      display: flex; flex-direction: column; gap: 10px;
-      width: min(300px, 86vw);
-      background: linear-gradient(180deg, #161d27, #121820);
-      border: 1px solid var(--border-strong);
-      border-radius: 16px;
-      padding: 18px;
-      box-shadow: var(--shadow);
-    }
-    .vnc-cred-box h4 { margin: 0; font-size: 14px; color: var(--text); }
-    .vnc-cred-box p { margin: 0; font-size: 12px; color: var(--muted); }
-    .vnc-cred-box input {
-      padding: 8px 10px;
-      border-radius: 8px;
+    /* —— Native RDP gate modal —— */
+    .field select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
       border: 1px solid var(--border-strong);
       background: #0d1117;
       color: var(--text);
       font-size: 13px;
+      outline: none;
     }
-    .vnc-cred-box .err { color: var(--danger); font-size: 12px; min-height: 16px; margin: 0; }
-    .vnc-cred-box .modal-actions { margin-top: 2px; }
+    .field select:focus { border-color: var(--accent); }
+    .tag.rdp-on {
+      background: rgba(46, 204, 113, 0.16);
+      color: #6ee7a8;
+      border: 1px solid rgba(46, 204, 113, 0.35);
+    }
+    .rdp-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .rdp-launch {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .rdp-launch:hover { filter: brightness(1.08); }
+    .rdp-meta {
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--text-2);
+      line-height: 1.5;
+    }
+    .rdp-err {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--danger);
+      word-break: break-all;
+    }
+    .rdp-check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-2);
+      margin-top: 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .rdp-check input { width: auto; margin: 0; accent-color: var(--accent); }
 
     /* —— Modal —— */
     .modal-backdrop {
@@ -913,7 +920,7 @@
           </div>
         </div>
         <div class="host-list" id="hosts"></div>
-        <div class="side-foot">点击主机开终端 · 显示器按钮开远程桌面</div>
+        <div class="side-foot">点击主机开终端 · ··· 菜单开 RDP 远程桌面</div>
       </aside>
       <section class="workspace">
         <div class="tabs" id="tabs"></div>
@@ -994,20 +1001,59 @@
     </form>
   </div>
 
-  <!-- Desktop port modal (Shift+click desktop button) -->
-  <div class="modal-backdrop hidden" id="desktopPortModal">
-    <form class="modal" id="desktopPortForm" style="width:min(380px,100%)">
-      <h3>远程桌面端口</h3>
-      <p class="lead">目标主机回环地址上的端口。wayvnc 默认 5900。</p>
-      <div class="field">
-        <label for="deskPort">端口</label>
-        <input id="deskPort" type="number" min="1" max="65535" value="5900" required />
+  <!-- On-demand direct RDP gate modal (macOS / iOS / Android Windows App) -->
+  <div class="modal-backdrop hidden" id="rdpModal">
+    <div class="modal" style="width:min(520px,100%)">
+      <h3 id="rdpTitle">远程桌面（RDP）</h3>
+      <div class="status-pill off" id="rdpStatusPill">● <span id="rdpStatusText">未开启</span></div>
+      <p class="lead">
+        为这台主机分配一个固定的中转 RDP 端口（默认常驻且重启自动保持）。在 <strong>macOS</strong> 或 <strong>手机端 Windows App</strong> 里保存一次地址，以后直接点开就能连，不需要再打开浏览器。
+      </p>
+
+      <div id="rdpActiveBox" class="psk-box hidden">
+        <div class="muted">在 Windows App（Mac / iPhone / Android）中添加电脑并填写此地址</div>
+        <code id="rdpAddr"></code>
+        <div class="rdp-actions">
+          <a id="rdpLaunchLink" class="rdp-launch" href="#">在 Windows App 打开</a>
+          <button type="button" class="ghost" id="rdpCopyAddr">复制地址</button>
+          <button type="button" class="ghost" id="rdpDownload">下载 .rdp 文件</button>
+        </div>
+        <div class="rdp-meta" id="rdpMeta"></div>
+        <div class="rdp-err hidden" id="rdpLastErr"></div>
       </div>
+
+      <div class="row" style="margin-top:12px">
+        <div class="field">
+          <label for="rdpTargetPort">目标 RDP 端口（默认 3389；Remote Login 为 3391）</label>
+          <input id="rdpTargetPort" type="number" min="1" max="65535" value="3389" />
+        </div>
+        <div class="field">
+          <label for="rdpTTL">有效时长</label>
+          <select id="rdpTTL">
+            <option value="0" selected>常驻（永不过期，重启自动保持）</option>
+            <option value="30">临时 30 分钟</option>
+            <option value="120">临时 2 小时</option>
+            <option value="480">临时 8 小时</option>
+            <option value="1440">临时 24 小时</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="rdp-check">
+        <input type="checkbox" id="rdpRestrictIP" />
+        <span id="rdpRestrictIPLabel">仅允许当前网络 IP 连接（可选；不勾选则 Mac / 手机随时直连）</span>
+      </label>
+
+      <p class="rdp-meta" style="margin-top:10px">
+        连接时请输入目标电脑的桌面账号与密码（Ubuntu 请查看「设置 → 系统 → 远程桌面」中的用户名和密码）。
+      </p>
+
       <div class="modal-actions">
-        <button type="button" class="ghost" id="cancelDesktopPort">取消</button>
-        <button type="submit" class="primary">连接桌面</button>
+        <button type="button" class="ghost" id="closeRdpModal">关闭</button>
+        <button type="button" class="danger hidden" id="rdpStopBtn">关闭入口</button>
+        <button type="button" class="primary" id="rdpStartBtn">开启远程桌面入口</button>
       </div>
-    </form>
+    </div>
   </div>
 
   <div id="toast"></div>
@@ -1237,11 +1283,13 @@
       const el = document.createElement('div');
       el.className = 'host-item' + (activeHostId === h.id ? ' active' : '');
       const openCount = [...state.sessions.values()].filter((s) => s.host.id === h.id).length;
+      const rdpOpen = (state.rdpSessions || []).some((r) => r.host_id === h.id);
       el.innerHTML = `
         <div class="host-avatar">${escapeHtml(initialOf(h.name))}</div>
         <div class="host-body">
           <div class="name-row">
             <span class="name">${escapeHtml(h.name)}</span>
+            ${rdpOpen ? `<span class="tag rdp-on">RDP</span>` : ''}
             ${openCount ? `<span class="tag sessions">${openCount}</span>` : ''}
           </div>
           <div class="meta">${escapeHtml(h.ssh_username)}@${escapeHtml(h.address)}:${h.port}</div>
@@ -1271,13 +1319,9 @@
         <svg viewBox="0 0 16 16" fill="currentColor"><path d="M0 2.75C0 1.784.784 1 1.75 1h12.5c.966 0 1.75.784 1.75 1.75v10.5A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25Zm1.75-.25a.25.25 0 0 0-.25.25v10.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25V2.75a.25.25 0 0 0-.25-.25ZM7.25 8a.75.75 0 0 1-.22.53l-2.25 2.25a.75.75 0 1 1-1.06-1.06L5.44 8 3.72 6.28a.75.75 0 0 1 1.06-1.06l2.25 2.25c.141.14.22.331.22.53Zm1.5 1.5a.75.75 0 0 1 0-1.5h3a.75.75 0 0 1 0 1.5Z"/></svg>
         新终端
       </button>
-      <button type="button" data-act="desk">
+      <button type="button" data-act="rdp">
         <svg viewBox="0 0 16 16" fill="currentColor"><path d="M1.75 2.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25ZM0 2.75C0 1.784.784 1 1.75 1h12.5c.966 0 1.75.784 1.75 1.75v7.5A1.75 1.75 0 0 1 14.25 12H1.75A1.75 1.75 0 0 1 0 10.25Zm9.5 11.75h-3a.75.75 0 0 1 0-1.5h3a.75.75 0 0 1 0 1.5Zm1-2.5H5.5a.75.75 0 0 1 0-1.5h5a.75.75 0 0 1 0 1.5Z"/></svg>
-        远程桌面
-      </button>
-      <button type="button" data-act="deskport">
-        <svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 4a4 4 0 0 1 6.83-2.85.75.75 0 0 1-1.06 1.06A2.5 2.5 0 0 0 5.5 4H7a.75.75 0 0 1 0 1.5H4a.75.75 0 0 1-.75-.75V1.75a.75.75 0 0 1 1.5 0Zm8 8a4 4 0 0 1-6.83 2.85.75.75 0 0 1 1.06-1.06A2.5 2.5 0 0 0 10.5 12H9a.75.75 0 0 1 0-1.5h3a.75.75 0 0 1 .75.75v2.75a.75.75 0 0 1-1.5 0Z"/></svg>
-        桌面(自定义端口)
+        远程桌面 (RDP)
       </button>
       <div class="host-menu-sep"></div>
       <button type="button" data-act="del" class="danger">
@@ -1286,8 +1330,7 @@
       </button>`;
     menu.querySelectorAll('button').forEach((b) => { b.onclick = (e) => e.stopPropagation(); });
     menu.querySelector('[data-act="term"]').onclick = (e) => { e.stopPropagation(); closeHostMenu(); openSession(host); };
-    menu.querySelector('[data-act="desk"]').onclick = (e) => { e.stopPropagation(); closeHostMenu(); openDesktop(host); };
-    menu.querySelector('[data-act="deskport"]').onclick = (e) => { e.stopPropagation(); closeHostMenu(); openDesktopWithPortModal(host); };
+    menu.querySelector('[data-act="rdp"]').onclick = (e) => { e.stopPropagation(); closeHostMenu(); openRDPModal(host); };
     menu.querySelector('[data-act="del"]').onclick = async (e) => {
       e.stopPropagation();
       closeHostMenu();
@@ -1576,291 +1619,210 @@
     $('emptyTerm').classList.add('hidden');
   }
 
-  // —— Remote desktop sessions (noVNC over the tunnel endpoint) ——
-  // Mirrors Session's external surface (mount/focus/blur/dispose + host/status)
-  // so tab switching and session counting need no changes.
-  let RFBModule = null; // lazily imported ES module
-  class DesktopSession {
-    constructor(host, port) {
-      this.id = 'd' + (++state.sessionSeq);
-      this.host = host;
-      this.port = port || 5900;
-      this.status = 'connecting';
-      this.rfb = null;
-      this.pane = null;
-      this.tabEl = null;
-      this.statusEl = null;
-      this.disposed = false;
-      this._manualClose = false;
-    }
+  // —— On-demand direct RDP gate modal ——
+  state.rdpSessions = [];
+  state.rdpClientIP = '';
+  state.rdpEnabled = true;
+  let rdpTargetHost = null;
+  let rdpActiveSession = null;
+  let rdpPollTimer = null;
 
-    mount() {
-      const pane = document.createElement('div');
-      pane.className = 'term-pane desktop-pane';
-      pane.dataset.sid = this.id;
-      $('termArea').appendChild(pane);
-      this.pane = pane;
+  function clampPort(val, fallback) {
+    const n = parseInt(val, 10);
+    return (n >= 1 && n <= 65535) ? n : fallback;
+  }
 
-      const statusEl = document.createElement('div');
-      statusEl.className = 'term-status';
-      statusEl.textContent = '连接中… · ' + hostLabel(this.host);
-      pane.appendChild(statusEl);
-      this.statusEl = statusEl;
+  function formatRemaining(iso) {
+    const ms = new Date(iso).getTime() - Date.now();
+    if (!Number.isFinite(ms) || ms <= 0) return '即将过期';
+    const mins = Math.ceil(ms / 60000);
+    if (mins < 60) return mins + ' 分钟';
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m ? `${h} 小时 ${m} 分` : `${h} 小时`;
+  }
 
-      const screen = document.createElement('div');
-      screen.className = 'desktop-screen';
-      pane.appendChild(screen);
-      this.screen = screen;
-
-      const bar = document.createElement('div');
-      bar.className = 'desktop-toolbar';
-      bar.innerHTML = `
-        <button type="button" class="cad" title="发送 Ctrl+Alt+Del">Ctrl+Alt+Del</button>
-        <button type="button" class="clw" title="发送 Command+W (关闭远程窗口/标签)">⌘W</button>
-        <button type="button" class="fs" title="全屏/退出全屏">全屏</button>
-        <button type="button" class="disc" title="断开桌面">断开</button>`;
-      bar.querySelector('.cad').onclick = (e) => { e.stopPropagation(); try { this.rfb && this.rfb.sendCtrlAltDel(); } catch (_) {} };
-      bar.querySelector('.clw').onclick = (e) => {
-        e.stopPropagation();
-        if (!this.rfb) return;
-        // Command(Meta)+W:先按住修饰键,敲W,再松修饰键
-        try {
-          this.rfb.sendKey(0xffe7, 'MetaLeft', true);   // XK_Meta_L
-          this.rfb.sendKey(0x0077, 'KeyW', true);       // XK_w
-          this.rfb.sendKey(0x0077, 'KeyW', false);
-          this.rfb.sendKey(0xffe7, 'MetaLeft', false);
-        } catch (_) {}
-      };
-      bar.querySelector('.fs').onclick = (e) => {
-        e.stopPropagation();
-        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-        else this.pane.requestFullscreen && this.pane.requestFullscreen().catch(() => {});
-      };
-      bar.querySelector('.disc').onclick = (e) => { e.stopPropagation(); closeSession(this.id); };
-      pane.appendChild(bar);
-
-      const tab = document.createElement('div');
-      tab.className = 'tab';
-      tab.dataset.sid = this.id;
-      tab.innerHTML = `<span class="dot warn"></span><span class="label"></span><button type="button" class="close" title="关闭">×</button>`;
-      tab.querySelector('.label').textContent = '桌面·' + hostLabel(this.host);
-      tab.onclick = (e) => {
-        if (e.target.classList.contains('close')) return;
-        activateSession(this.id);
-      };
-      tab.querySelector('.close').onclick = (e) => { e.stopPropagation(); closeSession(this.id); };
-      $('tabs').appendChild(tab);
-      this.tabEl = tab;
-
-      this.connect();
-    }
-
-    setStatus(st, detail) {
-      this.status = st;
-      const labels = {
-        connecting: '连接中…',
-        connected: '已连接',
-        disconnected: '已断开',
-        error: '连接失败',
-        credwait: '等待 VNC 密码',
-      };
-      if (this.statusEl) {
-        this.statusEl.textContent = (detail || labels[st] || st) + ' · ' + hostLabel(this.host);
-        this.statusEl.style.display = st === 'connected' ? 'none' : 'block';
+  async function refreshRDPSessions() {
+    if (!state.token) return;
+    try {
+      const data = await api('/api/v1/rdp');
+      state.rdpEnabled = !!data.enabled;
+      state.rdpClientIP = data.client_ip || '';
+      state.rdpSessions = data.sessions || [];
+      renderHosts();
+      if (rdpTargetHost && !$('rdpModal').classList.contains('hidden')) {
+        syncRDPModalState();
       }
-      const dot = this.tabEl && this.tabEl.querySelector('.dot');
-      if (dot) {
-        dot.className = 'dot ' + (
-          st === 'connected' ? 'ok' :
-          st === 'connecting' || st === 'credwait' ? 'warn' : 'err'
-        );
-      }
-      if (state.activeSessionId === this.id) updateTopStatus();
-    }
+    } catch (_) {}
+  }
 
-    showCredForm(reason) {
-      this.hideCredForm();
-      this.setStatus('credwait');
-      const wrap = document.createElement('div');
-      wrap.className = 'vnc-cred';
-      wrap.innerHTML = `
-        <form class="vnc-cred-box">
-          <h4>VNC 密码</h4>
-          <p>${reason ? escapeHtml(reason) : hostLabel(this.host) + ' 需要密码才能查看桌面'}</p>
-          <input type="password" autocomplete="off" placeholder="VNC 密码" autofocus />
-          <p class="err"></p>
-          <div class="modal-actions">
-            <button type="button" class="ghost cancel">取消</button>
-            <button type="submit" class="primary">连接</button>
-          </div>
-        </form>`;
-      const form = wrap.querySelector('form');
-      const input = wrap.querySelector('input');
-      const errEl = wrap.querySelector('.err');
-      form.onsubmit = (e) => {
-        e.preventDefault();
-        const pw = input.value;
-        if (!pw) { input.focus(); return; }
-        try { this._lastTriedPw = pw; this.rfb && this.rfb.sendCredentials({ password: pw }); } catch (_) {}
+  function syncRDPModalState() {
+    if (!rdpTargetHost) return;
+    const tPort = clampPort($('rdpTargetPort').value, 3389);
+    const match = (state.rdpSessions || []).find((s) => s.host_id === rdpTargetHost.id && s.target_port === tPort)
+      || (state.rdpSessions || []).find((s) => s.host_id === rdpTargetHost.id)
+      || null;
+    rdpActiveSession = match;
+
+    $('rdpTitle').textContent = '远程桌面（RDP） · ' + hostLabel(rdpTargetHost);
+    const ipHint = state.rdpClientIP ? `当前 IP：${state.rdpClientIP}` : '自动识别来源 IP';
+    $('rdpRestrictIPLabel').textContent = `仅允许当前网络 IP 连接（可选，${ipHint}；不勾选则 Mac / 手机任意网络直连）`;
+
+    const pill = $('rdpStatusPill');
+    const stText = $('rdpStatusText');
+    const activeBox = $('rdpActiveBox');
+    const stopBtn = $('rdpStopBtn');
+    const startBtn = $('rdpStartBtn');
+
+    if (!state.rdpEnabled) {
+      pill.className = 'status-pill off';
+      stText.textContent = '服务端未配置 RDP 端口池（SOCKET_TERM_RDP_PORTS）';
+      activeBox.classList.add('hidden');
+      stopBtn.classList.add('hidden');
+      startBtn.disabled = true;
+      return;
+    }
+    startBtn.disabled = false;
+
+    if (match) {
+      pill.className = 'status-pill on';
+      stText.textContent = match.permanent
+        ? '已开启 · 常驻固定端口（无需再开浏览器）'
+        : ('已开启 · 剩余 ' + formatRemaining(match.expires_at));
+      activeBox.classList.remove('hidden');
+      stopBtn.classList.remove('hidden');
+      startBtn.textContent = '更新设置';
+
+      const addr = match.public_address;
+      $('rdpAddr').textContent = addr;
+      // Microsoft Windows App URL scheme (macOS & iOS)
+      $('rdpLaunchLink').href = 'rdp://full%20address=s:' + encodeURIComponent(addr);
+      const allowDesc = match.allowed_ip ? ('仅限 ' + match.allowed_ip) : '不限来源 IP';
+      $('rdpMeta').textContent = `目标 127.0.0.1:${match.target_port} · ${allowDesc} · 活跃连接 ${match.active_conns} / 累计 ${match.total_conns}`;
+
+      const errEl = $('rdpLastErr');
+      if (match.last_error) {
+        errEl.textContent = '最近转发失败：' + match.last_error;
+        errEl.classList.remove('hidden');
+      } else {
         errEl.textContent = '';
-        input.value = '';
-        this.setStatus('connecting');
-      };
-      wrap.querySelector('.cancel').onclick = () => closeSession(this.id);
-      this.pane.appendChild(wrap);
-      this.credEl = wrap;
-      requestAnimationFrame(() => input.focus());
-    }
-
-    hideCredForm() {
-      if (this.credEl) { this.credEl.remove(); this.credEl = null; }
-    }
-
-    async connect() {
-      if (this.disposed) return;
-      if (!state.token) {
-        this.setStatus('error', '未登录');
-        return;
+        errEl.classList.add('hidden');
       }
-      this.setStatus('connecting');
-      if (!RFBModule) {
-        try {
-          RFBModule = await import('./vnc/core/rfb.js');
-        } catch (e) {
-          this.setStatus('error', '桌面组件加载失败（请硬刷新重试）');
-          return;
-        }
-      }
-      if (this.disposed) return;
-      const url = `${wsBase()}/api/v1/tunnel?token=${encodeURIComponent(state.token)}&host_id=${this.host.id}&port=${this.port}`;
-      const cached = sessionStorage.getItem('st_vnc_pw_' + this.host.id) || '';
-      try {
-        this._lastTriedPw = cached || null;
-        // preferredSecurityTypes [2] = VNC Auth (DES)。wayvnc/neatvnc 1.0.1 的
-        // ARD(30)/VeNCrypt 路径会崩溃或不兼容,rfb.js 已打补丁支持此选项。
-        this.rfb = new RFBModule.default(this.screen, url, Object.assign(
-          { preferredSecurityTypes: [2] },
-          cached ? { credentials: { password: cached } } : {},
-        ));
-      } catch (e) {
-        this.setStatus('error', e.message || 'RFB 创建失败');
-        return;
-      }
-      this.rfb.scaleViewport = true;
-      this.rfb.addEventListener('connect', () => {
-        this.hideCredForm();
-        this.setStatus('connected');
-        // Remember the password that just worked (session-scoped, per host).
-        const pw = this._lastTriedPw;
-        if (pw) sessionStorage.setItem('st_vnc_pw_' + this.host.id, pw);
-      });
-      this.rfb.addEventListener('disconnect', (ev) => {
-        if (this.disposed || this._manualClose) return;
-        const why = ev.detail && ev.detail.reason ? '（' + ev.detail.reason + '）' : '';
-        if (this.status === 'credwait') return; // wrong password loop handled by credentialsrequired
-        this.setStatus('disconnected', '已断开' + why);
-      });
-      this.rfb.addEventListener('credentialsrequired', () => {
-        sessionStorage.removeItem('st_vnc_pw_' + this.host.id); // cached one was wrong
-        this.showCredForm('');
-      });
-      this.rfb.addEventListener('desktopname', (ev) => {
-        const n = ev.detail && ev.detail.name;
-        if (n && this.status === 'connected') this.setStatus('connected');
-      });
-      // 远端剪贴板变化 → 同步到本地(读剪贴板方向)
-      this.rfb.addEventListener('clipboard', (ev) => {
-        const text = ev.detail && ev.detail.text;
-        if (!text) return;
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(() => {
-            toast('已从远程复制 ' + text.length + ' 字');
-          }).catch(() => {});
-        }
-      });
-      // 本地 → 远端:桌面获得焦点时按 Ctrl/Cmd+V,读取系统剪贴板转发
-      // (浏览器安全限制:不能静默读剪贴板,必须由用户按键触发)
-      this._pasteHook = (e) => {
-        if (this.disposed || this.status !== 'connected') return;
-        if (state.activeSessionId !== this.id) return;
-        if (!(e.ctrlKey || e.metaKey) || (e.key !== 'v' && e.key !== 'V')) return;
-        if (!navigator.clipboard || !navigator.clipboard.readText) return;
-        e.preventDefault();
-        e.stopPropagation();
-        navigator.clipboard.readText().then((text) => {
-          if (text && this.rfb) {
-            this.rfb.clipboardPasteFrom(text);
-            toast('已粘贴 ' + text.length + ' 字到远程');
-          }
-        }).catch(() => {
-          toast('无法读取剪贴板:请在地址栏左侧允许剪贴板权限', true);
-        });
-      };
-      document.addEventListener('keydown', this._pasteHook, true);
-    }
-
-    focus() {
-      if (!this.pane) return;
-      this.pane.classList.add('active');
-      if (this.tabEl) this.tabEl.classList.add('active');
-    }
-
-    blur() {
-      if (this.pane) this.pane.classList.remove('active');
-      if (this.tabEl) this.tabEl.classList.remove('active');
-    }
-
-    dispose() {
-      this.disposed = true;
-      this._manualClose = true;
-      if (this._pasteHook) {
-        document.removeEventListener('keydown', this._pasteHook, true);
-        this._pasteHook = null;
-      }
-      this.hideCredForm();
-      if (this.rfb) {
-        try { this.rfb.disconnect(); } catch (_) {}
-        this.rfb = null;
-      }
-      if (this.pane) this.pane.remove();
-      if (this.tabEl) this.tabEl.remove();
+    } else {
+      pill.className = 'status-pill off';
+      stText.textContent = '未开启（平时不暴露任何公网 RDP 端口）';
+      activeBox.classList.add('hidden');
+      stopBtn.classList.add('hidden');
+      startBtn.textContent = '开启远程桌面入口';
     }
   }
 
-  function openDesktop(host, port) {
-    const s = new DesktopSession(host, port);
-    state.sessions.set(s.id, s);
-    s.mount();
-    activateSession(s.id);
-    renderHosts();
-    $('emptyTerm').classList.add('hidden');
+  async function openRDPModal(host) {
+    rdpTargetHost = host;
+    const existing = (state.rdpSessions || []).find((s) => s.host_id === host.id);
+    $('rdpTargetPort').value = existing ? String(existing.target_port) : '3389';
+    $('rdpTTL').value = existing ? (existing.permanent ? '0' : '120') : '0';
+    $('rdpRestrictIP').checked = existing ? !!existing.allowed_ip : false;
+    $('rdpModal').classList.remove('hidden');
+    syncRDPModalState();
+    await refreshRDPSessions();
+    if (rdpPollTimer) clearInterval(rdpPollTimer);
+    rdpPollTimer = setInterval(refreshRDPSessions, 5000);
   }
 
-  let desktopPortTarget = null;
-  function openDesktopWithPortModal(host) {
-    desktopPortTarget = host;
-    $('deskPort').value = '5900';
-    $('desktopPortModal').classList.remove('hidden');
-    requestAnimationFrame(() => $('deskPort').focus());
+  function closeRDPModal() {
+    $('rdpModal').classList.add('hidden');
+    rdpTargetHost = null;
+    rdpActiveSession = null;
+    if (rdpPollTimer) { clearInterval(rdpPollTimer); rdpPollTimer = null; }
   }
-  function closeDesktopPortModal() {
-    $('desktopPortModal').classList.add('hidden');
-    desktopPortTarget = null;
-  }
-  $('desktopPortForm').onsubmit = (e) => {
-    e.preventDefault();
-    const port = parseInt($('deskPort').value, 10);
-    const host = desktopPortTarget;
-    closeDesktopPortModal();
-    if (host && port > 0 && port < 65536) openDesktop(host, port);
+
+  $('rdpTargetPort').addEventListener('input', syncRDPModalState);
+
+  $('rdpStartBtn').onclick = async () => {
+    if (!rdpTargetHost) return;
+    $('rdpStartBtn').disabled = true;
+    try {
+      const targetPort = clampPort($('rdpTargetPort').value, 3389);
+      const ttlMinutes = parseInt($('rdpTTL').value, 10) || 0;
+      const permanent = ttlMinutes === 0;
+      const restrictIP = $('rdpRestrictIP').checked;
+      await api('/api/v1/rdp', {
+        method: 'POST',
+        body: JSON.stringify({
+          host_id: rdpTargetHost.id,
+          target_port: targetPort,
+          permanent: permanent,
+          ttl_minutes: ttlMinutes,
+          restrict_ip: restrictIP,
+        }),
+      });
+      await refreshRDPSessions();
+      toast('RDP 远程桌面入口已开启');
+    } catch (err) {
+      toast('开启失败：' + err.message, true);
+    } finally {
+      $('rdpStartBtn').disabled = false;
+    }
   };
-  $('cancelDesktopPort').onclick = closeDesktopPortModal;
-  $('desktopPortModal').addEventListener('click', (e) => {
-    if (e.target === $('desktopPortModal')) closeDesktopPortModal();
+
+  $('rdpStopBtn').onclick = async () => {
+    if (!rdpActiveSession) return;
+    $('rdpStopBtn').disabled = true;
+    try {
+      await api('/api/v1/rdp/' + encodeURIComponent(rdpActiveSession.id), { method: 'DELETE' });
+      await refreshRDPSessions();
+      toast('已关闭 RDP 入口');
+    } catch (err) {
+      toast('关闭失败：' + err.message, true);
+    } finally {
+      $('rdpStopBtn').disabled = false;
+    }
+  };
+
+  $('rdpCopyAddr').onclick = () => {
+    if (!rdpActiveSession) return;
+    const addr = rdpActiveSession.public_address;
+    navigator.clipboard.writeText(addr)
+      .then(() => toast('已复制地址 ' + addr))
+      .catch(() => toast('复制失败，请长按上方地址手动复制', true));
+  };
+
+  $('rdpDownload').onclick = () => {
+    if (!rdpTargetHost || !rdpActiveSession) return;
+    const addr = rdpActiveSession.public_address;
+    const lines = [
+      'full address:s:' + addr,
+      'prompt for credentials:i:1',
+      'authentication level:i:0',
+      'negotiate security layer:i:1',
+      'enablecredsspsupport:i:1',
+      'dynamic resolution:i:1',
+      'smart sizing:i:1',
+      'redirectclipboard:i:1',
+      'use multimon:i:0',
+      '',
+    ].join('\r\n');
+    const blob = new Blob([lines], { type: 'application/x-rdp' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const safeName = (rdpTargetHost.name || ('host-' + rdpTargetHost.id)).replace(/[^a-zA-Z0-9_-]+/g, '-');
+    a.href = url;
+    a.download = 'socket-term-' + safeName + '.rdp';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('已下载 .rdp 文件');
+  };
+
+  $('closeRdpModal').onclick = closeRDPModal;
+  $('rdpModal').addEventListener('click', (e) => {
+    if (e.target === $('rdpModal')) closeRDPModal();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !$('desktopPortModal').classList.contains('hidden')) {
-      closeDesktopPortModal();
+    if (e.key === 'Escape' && !$('rdpModal').classList.contains('hidden')) {
+      closeRDPModal();
     }
   });
 
@@ -1973,6 +1935,7 @@
       $('securityBtn').classList.toggle('hidden', !(state.me && state.me.is_admin));
     }
     refreshHosts().catch((e) => toast(e.message, true));
+    refreshRDPSessions();
   }
 
   $('logoutBtn').onclick = () => {

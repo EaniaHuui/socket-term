@@ -90,6 +90,17 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS rdp_forwards (
+  id TEXT PRIMARY KEY,
+  owner_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  host_id INTEGER NOT NULL REFERENCES hosts(id) ON DELETE CASCADE,
+  listen_port INTEGER NOT NULL UNIQUE,
+  target_port INTEGER NOT NULL DEFAULT 3389,
+  allowed_ip TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  UNIQUE(owner_user_id, host_id, target_port)
+);
+CREATE INDEX IF NOT EXISTS idx_rdp_forwards_owner ON rdp_forwards(owner_user_id);
 `)
 	return err
 }
@@ -351,6 +362,65 @@ func (s *Store) DeleteHost(ctx context.Context, id, ownerID int64) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// RDPForward is a persistent always-on RDP TCP port mapping restored on Center startup.
+type RDPForward struct {
+	ID          string
+	OwnerUserID int64
+	HostID      int64
+	ListenPort  int
+	TargetPort  int
+	AllowedIP   string
+	CreatedAt   time.Time
+}
+
+func (s *Store) UpsertRDPForward(ctx context.Context, f RDPForward) error {
+	if f.CreatedAt.IsZero() {
+		f.CreatedAt = time.Now().UTC()
+	}
+	_, err := s.db.ExecContext(ctx, `
+INSERT INTO rdp_forwards (id, owner_user_id, host_id, listen_port, target_port, allowed_ip, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(owner_user_id, host_id, target_port) DO UPDATE SET
+  id = excluded.id,
+  listen_port = excluded.listen_port,
+  allowed_ip = excluded.allowed_ip`,
+		f.ID, f.OwnerUserID, f.HostID, f.ListenPort, f.TargetPort, f.AllowedIP, f.CreatedAt.UTC().Format(time.RFC3339Nano),
+	)
+	return err
+}
+
+func (s *Store) ListAllRDPForwards(ctx context.Context) ([]RDPForward, error) {
+	rows, err := s.db.QueryContext(ctx, `
+SELECT id, owner_user_id, host_id, listen_port, target_port, allowed_ip, created_at
+FROM rdp_forwards ORDER BY listen_port`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []RDPForward
+	for rows.Next() {
+		var f RDPForward
+		var created string
+		if err := rows.Scan(&f.ID, &f.OwnerUserID, &f.HostID, &f.ListenPort, &f.TargetPort, &f.AllowedIP, &created); err != nil {
+			return nil, err
+		}
+		f.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) DeleteRDPForward(ctx context.Context, id string, ownerID int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM rdp_forwards WHERE id = ? AND owner_user_id = ?`, id, ownerID)
+	return err
+}
+
+func (s *Store) DeleteRDPForwardByHostPort(ctx context.Context, ownerID, hostID int64, targetPort int) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM rdp_forwards WHERE owner_user_id = ? AND host_id = ? AND target_port = ?`,
+		ownerID, hostID, targetPort)
+	return err
 }
 
 // RawSecretBlob returns sealed secret for internal use (e.g. terminal gateway).

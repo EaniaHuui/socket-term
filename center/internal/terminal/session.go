@@ -174,7 +174,7 @@ func (t tunnelConn) Close() error {
 
 // DialTCPTunnel opens an SSH connection to the host and forwards a direct-tcpip
 // channel to target (host:port as seen from the SSH host). Used for tunneling
-// binary protocols such as VNC/RFB through the Center.
+// binary TCP protocols such as RDP through the Center.
 func DialTCPTunnel(info DialInfo, target string) (net.Conn, error) {
 	if info.Port <= 0 {
 		info.Port = 22
